@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menghubungkan ke HP...</title>
+  <style>
+    body { margin: 0; background: #0a0f1a; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center; padding: 20px; }
+    .box { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 24px; max-width: 380px; width: 100%; }
+    .btn { display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 10px; background: #3b82f6; color: #fff; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h3 style="margin-top:0;">Menghubungkan ke HP...</h3>
+    <p id="status" style="color:#94a3b8;font-size:14px;">Mengambil link aktif terbaru...</p>
+    <div id="fallback" style="display:none;">
+      <a id="btnInf" class="btn" href="#">Buka Infinix Note 8</a><br>
+      <a id="btnBs" class="btn" href="#" style="background:#1e293b;border:1px solid #334155;">Buka Black Shark 1</a>
+    </div>
+  </div>
+  <script>
+    const GIST_ID = "dac86ce960fcbeb7d4727d7284596df1";
+    (async () => {
+      try {
+        const res = await fetch("https://api.github.com/gists/" + GIST_ID + "?t=" + Date.now());
+        const gist = await res.json();
+        const data = JSON.parse(gist.files["links.json"].content || "{}");
+        const params = new URLSearchParams(window.location.search);
+        const hp = (params.get("hp") || "infinix").toLowerCase();
+        const target = hp === "bs" ? data.blackshark : data.infinix;
+        if (data.infinix) document.getElementById("btnInf").href = data.infinix;
+        if (data.blackshark) document.getElementById("btnBs").href = data.blackshark;
+        if (target) {
+          window.location.replace(target);
+        } else {
+          document.getElementById("status").textContent = "HP sedang offline atau belum mengirim link.";
+          document.getElementById("fallback").style.display = "block";
+        }
+      } catch (e) {
+        document.getElementById("status").textContent = "Gagal memuat link: " + e.message;
+      }
+    })();
+  </script>
+</body>
+</html>
