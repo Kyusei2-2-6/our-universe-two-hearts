@@ -59,3 +59,9 @@ const allInOne=await readFile(resolve('RUN-THIS-IN-SUPABASE-V4.9.3-ALL-IN-ONE.sq
 for(const token of ['bond_replays','love_timeline_moments','couple_relationship_profiles','birth_date','FINAL VERIFICATION'])if(!allInOne.includes(token))errors.push(`SQL ALL-IN-ONE belum memuat ${token}`);
 
 if(errors.length){console.error(`Validasi gagal (${errors.length}):\n${errors.join('\n')}`);process.exit(1);}console.log(`Validasi berhasil. ${files.length} file diperiksa tanpa error sintaks atau referensi lokal.`);
+
+const arcadeSource=await readFile(resolve('js/features/game-zone.js'),'utf8');
+for(const token of ['gz-capsules','gz-card-choice','gz-modal-shade','capsules','type===\'roulette\'','type===\'card\''])if(!arcadeSource.includes(token))errors.push(`game-zone.js belum memuat interaksi ${token}`);
+const connectSource=await readFile(resolve('js/features/couple-connect.js'),'utf8');
+for(const token of ['!isArcadeRow(item)','metadata?.game!==\'arcade\'' ,'read_at:new Date().toISOString()'])if(!connectSource.includes(token))errors.push(`couple-connect.js belum memisahkan event Game Zone: ${token}`);
+if(errors.length){console.error(`Validasi gagal: ${errors.length} masalah ditemukan.`);for(const error of errors)console.error(`- ${error}`);process.exit(1);}
