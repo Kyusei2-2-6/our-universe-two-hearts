@@ -164,7 +164,7 @@ async function loadMessages(){
     const all=(data||[]).reverse();
     all.forEach(item=>seenIds.add(item.id));game.ingest(all.filter(isGameRow));daily.ingest(all.filter(isQuestionRow));arcade.ingest(all.filter(isArcadeRow));
     updateGameDot();updateDailyDot();
-    const rows=all.filter(item=>!isGameRow(item)&&!isQuestionRow(item)).slice(-MAX_HISTORY);messagesHost.innerHTML='';
+    const rows=all.filter(item=>!isGameRow(item)&&!isQuestionRow(item)&&!isArcadeRow(item)).slice(-MAX_HISTORY);messagesHost.innerHTML='';
     if(!rows.length){messagesHost.innerHTML='<div class="couple-connect-empty">Belum ada pesan. Mulai dengan colek kecil atau katakan sesuatu dari hati.</div>';return;}
     for(const row of rows){seenIds.add(row.id);messagesHost.append(renderMessage(row));}
     scrollToLatest();
@@ -475,10 +475,11 @@ async function sendSignal(kind,button){
 
 async function insertMessage(kind,body,metadata){
   if(!partner)throw new Error('Pasangan belum bergabung.');
-  const{data,error}=await supabase().from('couple_messages').insert({universe_id:activeUniverseId,sender_id:activeUserId,recipient_id:partner.user_id,kind,body,...(metadata?{metadata}:{})}).select().single();
+  const{data,error}=await supabase().from('couple_messages').insert({universe_id:activeUniverseId,sender_id:activeUserId,recipient_id:partner.user_id,kind,body,...(metadata?{metadata}:{}),...(metadata?.game==='arcade'?{read_at:new Date().toISOString()}:{})}).select().single();
   if(error)throw error;
   seenIds.add(data.id);
-  notificationService.send(kind==='text'?'couple_message':'couple_signal',{resourceId:data.id}).catch(error=>console.warn('Push Couple Connect belum terkirim:',error.message));
+  // Event permainan disimpan untuk sinkronisasi realtime, bukan pesan chat atau push chat.
+  if(metadata?.game!=='arcade')notificationService.send(kind==='text'?'couple_message':'couple_signal',{resourceId:data.id}).catch(error=>console.warn('Push Couple Connect belum terkirim:',error.message));
   return data;
 }
 
