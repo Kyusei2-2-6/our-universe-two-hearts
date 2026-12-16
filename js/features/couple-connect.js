@@ -8,6 +8,7 @@ import { toast } from '../components/toast.js';
 import { CONFIG } from '../config.js';
 import { createSnakesGame, isGameRow } from './snakes-ladders.js';
 import { createDailyQuestion, isQuestionRow } from './daily-question.js';
+import { createArcade, isArcadeRow } from './game-zone.js';
 import './speed-dial.js';
 
 const MAX_HISTORY=50;
@@ -51,7 +52,7 @@ async function ensureStarted(){
   partner=next.partner;
   if(signature!==lastPartnerSignature){lastPartnerSignature=signature;await refreshPartnerUI();}
   if(changedContext){
-    seenIds.clear();unread=0;updateUnreadBadge();retryAt=0;game.reset();daily.reset();
+    seenIds.clear();unread=0;updateUnreadBadge();retryAt=0;game.reset();daily.reset();arcade.reset();
     activeUniverseId=next.universeId;activeUserId=next.userId;
     await disconnectChannel();
   }
@@ -73,13 +74,14 @@ function ensureUI(){
   sheet.innerHTML=`<div class="couple-connect-panel" role="dialog" aria-modal="true" aria-labelledby="couple-connect-title">
     <header class="couple-connect-header"><div class="couple-connect-header__person"><span class="couple-connect-header__avatar" data-partner-avatar>♡</span><span class="couple-connect-header__copy"><strong id="couple-connect-title" data-partner-name>Pasanganmu</strong><small data-partner-status>Memeriksa orbit…</small></span></div><button class="icon-button" data-close type="button" aria-label="Tutup chat">×</button></header>
     <div class="couple-connect-messages" data-messages><div class="couple-connect-empty">Kirim pesan kecil, colek, atau hati. Hanya kalian berdua yang dapat melihat ruang ini.</div></div>
-    <div><div class="couple-connect-typing" data-typing></div><form class="couple-connect-compose" data-compose><button class="couple-connect-tool couple-connect-plus" type="button" data-plus aria-expanded="false" aria-haspopup="menu" aria-label="Menu: foto, pertanyaan, game, sinyal"><span class="cp-glyph">＋</span><i class="couple-game-dot" hidden></i></button><textarea name="message" maxlength="2000" rows="1" placeholder="Tulis pesan…" aria-label="Pesan untuk pasangan"></textarea><button class="couple-connect-tool" type="button" data-voice aria-label="Rekam pesan suara">🎤</button><button class="button button--primary" type="submit" aria-label="Kirim pesan">➤</button><div class="couple-connect-menu" data-menu role="menu" hidden><button type="button" role="menuitem" data-attach><span class="cm-icon">📷</span><span class="cm-label">Foto</span></button><button type="button" role="menuitem" data-daily><span class="cm-icon">💭</span><span class="cm-label">Pertanyaan hari ini</span><i class="couple-game-dot" hidden></i></button><button type="button" role="menuitem" data-game><span class="cm-icon">🎲</span><span class="cm-label">Ular tangga</span><i class="couple-game-dot" hidden></i></button><button type="button" role="menuitem" data-signal="poke"><span class="cm-icon">👉</span><span class="cm-label">Colek</span></button><button type="button" role="menuitem" data-signal="heart"><span class="cm-icon">❤️</span><span class="cm-label">Kirim hati</span></button><button type="button" role="menuitem" data-signal="miss_you"><span class="cm-icon">🌙</span><span class="cm-label">Aku kangen</span></button></div><div class="couple-connect-recording" data-recording hidden><i class="couple-connect-recording__dot"></i><strong data-rec-time>0:00</strong><span class="couple-connect-recording__hint">Merekam…</span><button class="button button--ghost" type="button" data-rec-cancel>Batal</button><button class="button button--primary" type="button" data-rec-send>Kirim</button></div><input type="file" accept="image/*" data-photo-input hidden></form></div>
+    <div><div class="couple-connect-typing" data-typing></div><form class="couple-connect-compose" data-compose><button class="couple-connect-tool couple-connect-plus" type="button" data-plus aria-expanded="false" aria-haspopup="menu" aria-label="Menu: foto, pertanyaan, game, sinyal"><span class="cp-glyph">＋</span><i class="couple-game-dot" hidden></i></button><textarea name="message" maxlength="2000" rows="1" placeholder="Tulis pesan…" aria-label="Pesan untuk pasangan"></textarea><button class="couple-connect-tool" type="button" data-voice aria-label="Rekam pesan suara">🎤</button><button class="button button--primary" type="submit" aria-label="Kirim pesan">➤</button><div class="couple-connect-menu" data-menu role="menu" hidden><button type="button" role="menuitem" data-attach><span class="cm-icon">📷</span><span class="cm-label">Foto</span></button><button type="button" role="menuitem" data-daily><span class="cm-icon">💭</span><span class="cm-label">Pertanyaan hari ini</span><i class="couple-game-dot" hidden></i></button><button type="button" role="menuitem" data-game><span class="cm-icon">🎲</span><span class="cm-label">Ular tangga</span><i class="couple-game-dot" hidden></i></button><button type="button" role="menuitem" data-arcade><span class="cm-icon">🎮</span><span class="cm-label">Game Zone</span></button><button type="button" role="menuitem" data-signal="poke"><span class="cm-icon">👉</span><span class="cm-label">Colek</span></button><button type="button" role="menuitem" data-signal="heart"><span class="cm-icon">❤️</span><span class="cm-label">Kirim hati</span></button><button type="button" role="menuitem" data-signal="miss_you"><span class="cm-icon">🌙</span><span class="cm-label">Aku kangen</span></button></div><div class="couple-connect-recording" data-recording hidden><i class="couple-connect-recording__dot"></i><strong data-rec-time>0:00</strong><span class="couple-connect-recording__hint">Merekam…</span><button class="button button--ghost" type="button" data-rec-cancel>Batal</button><button class="button button--primary" type="button" data-rec-send>Kirim</button></div><input type="file" accept="image/*" data-photo-input hidden></form></div>
   </div>`;
   messagesHost=sheet.querySelector('[data-messages]');typingHost=sheet.querySelector('[data-typing]');compose=sheet.querySelector('[data-compose]');
   sheet.querySelector('[data-close]').onclick=closeConnect;
   sheet.onclick=event=>{if(event.target===sheet)closeConnect();};
   sheet.querySelectorAll('[data-signal]').forEach(button=>button.onclick=()=>sendSignal(button.dataset.signal,button));
   sheet.querySelector('[data-game]').onclick=()=>game.open();
+  sheet.querySelector('[data-arcade]').onclick=()=>arcade.open();
   sheet.querySelector('[data-daily]').onclick=()=>daily.open();
   compose.onsubmit=sendText;
   compose.querySelector('[data-attach]').onclick=()=>{if(!sending&&!rec.active)compose.querySelector('[data-photo-input]').click();};
@@ -150,7 +152,7 @@ async function openConnect(){
 }
 
 function closeConnect(){
-  if(!sheet)return;sheet.hidden=true;isOpen=false;broadcastTyping(false,true);stopRecording(true);playingAudio?.pause();game.close();daily.close();setMenu(false);
+  if(!sheet)return;sheet.hidden=true;isOpen=false;broadcastTyping(false,true);stopRecording(true);playingAudio?.pause();game.close();daily.close();arcade.close();setMenu(false);
 }
 
 async function loadMessages(){
@@ -160,7 +162,7 @@ async function loadMessages(){
     const{data,error}=await supabase().from('couple_messages').select('*').eq('universe_id',activeUniverseId).order('created_at',{ascending:false}).limit(MAX_SCAN);
     if(error)throw error;
     const all=(data||[]).reverse();
-    all.forEach(item=>seenIds.add(item.id));game.ingest(all.filter(isGameRow));daily.ingest(all.filter(isQuestionRow));
+    all.forEach(item=>seenIds.add(item.id));game.ingest(all.filter(isGameRow));daily.ingest(all.filter(isQuestionRow));arcade.ingest(all.filter(isArcadeRow));
     updateGameDot();updateDailyDot();
     const rows=all.filter(item=>!isGameRow(item)&&!isQuestionRow(item)).slice(-MAX_HISTORY);messagesHost.innerHTML='';
     if(!rows.length){messagesHost.innerHTML='<div class="couple-connect-empty">Belum ada pesan. Mulai dengan colek kecil atau katakan sesuatu dari hati.</div>';return;}
@@ -217,6 +219,13 @@ function handleGameRow(row){
   else if(game.isMyTurn()){showPopup('🎲','Giliranmu di ular tangga','Buka chat lalu ketuk 🎲');}
   navigator.vibrate?.([70,40,90]);
 }
+
+/* ---------- Game Zone v6 ---------- */
+const arcade=createArcade({
+  getContext:()=>{const me=(state.snapshot.members||[]).find(member=>member.user_id===activeUserId);return{userId:activeUserId,partnerId:partner?.user_id||'',myName:me?.profile?.display_name||'Kamu',partnerName:partner?.profile?.display_name||'Pasanganmu'};},
+  load:async()=>{const{data,error}=await supabase().from('couple_messages').select('*').eq('universe_id',activeUniverseId).order('created_at',{ascending:false}).limit(MAX_SCAN);if(error)throw error;return(data||[]).reverse().filter(isArcadeRow);},
+  send:(metadata,body)=>insertMessage('text',body,metadata),toast
+});
 
 /* ---------- Pertanyaan hari ini (v4.9.9) ---------- */
 const daily=createDailyQuestion({
@@ -480,6 +489,7 @@ function appendOwn(row){
 async function handleIncoming(row){
   if(!row?.id||seenIds.has(row.id))return;seenIds.add(row.id);
   if(isGameRow(row)){handleGameRow(row);return;}
+  if(isArcadeRow(row)){arcade.ingest(row);return;}
   if(isQuestionRow(row)){handleQuestionRow(row);return;}
   if(row.sender_id===activeUserId){if(isOpen)appendOwn(row);return;}
   if(isOpen){messagesHost?.querySelector('.couple-connect-empty')?.remove();messagesHost?.append(renderMessage(row));scrollToLatest();await markRead();}
