@@ -1,4 +1,4 @@
-const CACHE='our-universe-v7-0-0-game-zone';
+const CACHE='our-universe-v8-0-0-game-zone';
 const STATIC_CACHE=`${CACHE}-static`;
 const PAGE_CACHE=`${CACHE}-pages`;
 const SHELL=[
