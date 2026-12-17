@@ -12,7 +12,17 @@ function reduce(s,row){
  const other=s.players.find(x=>x!==row.sender_id);let n={...s,seq:s.seq+1,log:[...s.log.slice(-10),{by:row.sender_id,...a}]};
  if(a.type==='roll'&&s.kind==='snakes'){const old=s.pos[row.sender_id]||0;let p=old+a.roll;if(p<=100)p=JUMPS[p]||p;else p=old;n.pos={...s.pos,[row.sender_id]:p};if(p===100)n.winner=row.sender_id;else n.turn=a.roll===6?row.sender_id:other;}
  else if(a.type==='roulette'&&s.kind==='roulette'){const capsules=[...s.capsules];if(!Number.isInteger(a.index)||!capsules[a.index])return s;const result=capsules[a.index];capsules.splice(a.index,1);n.capsules=capsules;if(result==='bomb'){n.scores={...s.scores,[other]:(s.scores[other]||0)+3};n.winner=other;}else{n.scores={...s.scores,[row.sender_id]:(s.scores[row.sender_id]||0)+1};n.turn=other;if(!capsules.length)n.capsules=shuffle(['safe','safe','safe','safe','bomb']);}}
- else if(a.type==='card'&&s.kind==='galaxy'){const hand=[...(s.hands[row.sender_id]||[])];const index=a.index;if(!Number.isInteger(index)||!hand[index]||hand[index].id!==a.card?.id)return s;const card=hand.splice(index,1)[0];const total=s.total+(card.value||0);let deck=[...s.deck];if(deck.length)hand.push(deck.shift());n.deck=deck;n.hands={...s.hands,[row.sender_id]:hand};n.total=total;if(total>35){n.scores={...s.scores,[other]:(s.scores[other]||0)+3};n.winner=other;}else if(total===35){n.scores={...s.scores,[row.sender_id]:(s.scores[row.sender_id]||0)+3};n.winner=row.sender_id;}else n.turn=card.type==='reverse'?row.sender_id:other;}
+ else if(a.type==='card'&&s.kind==='galaxy'){
+  // Format lama: value dan sisa deck tersedia, tetapi index/card/hands tidak tersimpan.
+  if(!Number.isInteger(a.index)&&!a.card&&Number.isFinite(a.value)&&Array.isArray(a.deck)){
+   const total=s.total+a.value;n.total=total;n.deck=[...a.deck];
+   if(total>35){n.scores={...s.scores,[other]:(s.scores[other]||0)+3};n.winner=other;}
+   else if(total===35){n.scores={...s.scores,[row.sender_id]:(s.scores[row.sender_id]||0)+3};n.winner=row.sender_id;}
+   else n.turn=other;
+  }else{
+   const hand=[...(s.hands[row.sender_id]||[])];const index=a.index;if(!Number.isInteger(index)||!hand[index]||hand[index].id!==a.card?.id)return s;const card=hand.splice(index,1)[0];const total=s.total+(card.value||0);let deck=[...s.deck];if(deck.length)hand.push(deck.shift());n.deck=deck;n.hands={...s.hands,[row.sender_id]:hand};n.total=total;if(total>35){n.scores={...s.scores,[other]:(s.scores[other]||0)+3};n.winner=other;}else if(total===35){n.scores={...s.scores,[row.sender_id]:(s.scores[row.sender_id]||0)+3};n.winner=row.sender_id;}else n.turn=card.type==='reverse'?row.sender_id:other;
+  }
+}
  return n;
 }
 function makeDeck(){let d=[];for(let v=1;v<=10;v++)for(let i=0;i<4;i++)d.push({id:`n${v}-${i}`,label:String(v),value:v,type:'number'});for(let i=0;i<2;i++)d.push({id:`m${i}`,label:'−3',value:-3,type:'minus'});for(let i=0;i<2;i++)d.push({id:`r${i}`,label:'↶',value:0,type:'reverse'});return shuffle(d);}
@@ -26,7 +36,7 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function close(){if(root)root.hidden=true;opened=false;modal=null;}
  function open(){ensure();opened=true;root.hidden=false;view='lobby';render();load().then(data=>{ingest(data);if(s.gameId&&!s.winner){view=s.kind;render();}}).catch(()=>toast('Game Zone belum bisa memuat riwayat permainan.',{type:'error'}));}
  async function start(kind){if(!me().partnerId)return toast('Pasangan belum terhubung.',{type:'error'});if(s.gameId&&!s.winner&&!confirm('Akhiri permainan aktif dan mulai baru?'))return;if(s.gameId){const ended=await commit({type:'end'},'');if(!ended)return;}const deck=kind==='galaxy'?makeDeck():[];let hands={};if(kind==='galaxy'){hands[me().userId]=deck.splice(0,3);hands[me().partnerId]=deck.splice(0,3);}const capsules=kind==='roulette'?shuffle(['safe','safe','safe','safe','bomb']):[];const started=await commit({type:'start',kind,deck,hands,capsules},'');if(started)view=kind;render();}
- async function endActive(){if(!s.gameId)return; if(!confirm('Akhiri permainan ini untuk kedua pemain?'))return;await commit({type:'end'},'');view='lobby';render();}
+ async function endActive(){if(!s.gameId||busy)return; if(!confirm('Akhiri permainan ini untuk kedua pemain?'))return;const ended=await commit({type:'end'},'');if(!ended)return;view='lobby';render();}
  async function commit(action,body=''){if(busy||(!myTurn()&&!['start','end'].includes(action.type)))return false;busy=true;render();try{const row=await send({game:'arcade',type:'event',gameId:action.type==='start'?crypto.randomUUID():s.gameId,seq:action.type==='start'?0:s.seq,action},body);ingest(row);return true;}catch(e){toast('Aksi belum tersinkron. Periksa koneksi lalu coba lagi.',{type:'error'});return false;}finally{busy=false;render();}}
  function openPicker(kind){modal=kind;render();}
  function closePicker(){modal=null;render();}
