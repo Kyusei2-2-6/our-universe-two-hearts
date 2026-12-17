@@ -475,7 +475,7 @@ async function sendSignal(kind,button){
 
 async function insertMessage(kind,body,metadata){
   if(!partner)throw new Error('Pasangan belum bergabung.');
-  const{data,error}=await supabase().from('couple_messages').insert({universe_id:activeUniverseId,sender_id:activeUserId,recipient_id:partner.user_id,kind,body,...(metadata?{metadata}:{}),...(metadata?.game==='arcade'?{read_at:new Date().toISOString()}:{})}).select().single();
+  const{data,error}=await supabase().from('couple_messages').insert({universe_id:activeUniverseId,sender_id:activeUserId,recipient_id:partner.user_id,kind,body:metadata?.game==='arcade'?(String(body||'').trim()||'🎮 Game Zone'):body,...(metadata?{metadata}:{}),...(metadata?.game==='arcade'?{read_at:new Date().toISOString()}:{})}).select().single();
   if(error)throw error;
   seenIds.add(data.id);
   // Event permainan disimpan untuk sinkronisasi realtime, bukan pesan chat atau push chat.
