@@ -1,13 +1,13 @@
 /* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function isArcadeRow(row){return row?.metadata?.game==='arcade'&&row.metadata.type==='event';}
+export function isArcadeRow(row){const m=row?.metadata;return m?.game==='arcade'&&(m.type==='event'||!!m.action_data);}
 const JUMPS={4:14,9:31,20:38,28:84,40:59,51:67,63:81,71:91,17:7,54:34,62:19,64:60,87:24,93:73,95:75,99:78};
 const shuffle=a=>{const x=[...a];for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
 const fresh=()=>({gameId:null,kind:null,players:[],turn:null,seq:0,pos:{},scores:{},winner:null,deck:[],hands:{},total:0,capsules:[],log:[]});
 function reduce(s,row){
- if(!isArcadeRow(row))return s;const m=row.metadata,a=m.action||{};
- if(a.type==='start')return {...fresh(),gameId:m.gameId,kind:a.kind,players:[row.sender_id,row.recipient_id],turn:row.sender_id,seq:0,pos:{[row.sender_id]:0,[row.recipient_id]:0},scores:{[row.sender_id]:0,[row.recipient_id]:0},deck:a.deck||[],hands:a.hands||{},capsules:a.capsules||[],log:[]};
- if(a.type==='end'&&s.gameId&&m.gameId===s.gameId)return fresh();
+ if(!isArcadeRow(row))return s;const m=row.metadata||{},a=m.action||m.action_data||{};
+ if(a.type==='start')return {...fresh(),gameId:m.gameId||`legacy-${row.id}`,kind:a.kind,players:[row.sender_id,row.recipient_id],turn:row.sender_id,seq:0,pos:{[row.sender_id]:0,[row.recipient_id]:0},scores:{[row.sender_id]:0,[row.recipient_id]:0},deck:a.deck||[],hands:a.hands||{},capsules:a.capsules||[],log:[]};
+ if(a.type==='end'&&s.gameId&&(!m.gameId||m.gameId===s.gameId))return fresh();
  if(!s.gameId||m.gameId!==s.gameId||s.winner||row.sender_id!==s.turn||m.seq!==s.seq)return s;
  const other=s.players.find(x=>x!==row.sender_id);let n={...s,seq:s.seq+1,log:[...s.log.slice(-10),{by:row.sender_id,...a}]};
  if(a.type==='roll'&&s.kind==='snakes'){const old=s.pos[row.sender_id]||0;let p=old+a.roll;if(p<=100)p=JUMPS[p]||p;else p=old;n.pos={...s.pos,[row.sender_id]:p};if(p===100)n.winner=row.sender_id;else n.turn=a.roll===6?row.sender_id:other;}
