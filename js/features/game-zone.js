@@ -37,7 +37,13 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function open(){ensure();opened=true;root.hidden=false;view='lobby';render();load().then(data=>{ingest(data);if(s.gameId&&!s.winner){view=s.kind;render();}}).catch(()=>toast('Game Zone belum bisa memuat riwayat permainan.',{type:'error'}));}
  async function start(kind){if(!me().partnerId)return toast('Pasangan belum terhubung.',{type:'error'});if(s.gameId&&!s.winner&&!confirm('Akhiri permainan aktif dan mulai baru?'))return;if(s.gameId){const ended=await commit({type:'end'},'');if(!ended)return;}const deck=kind==='galaxy'?makeDeck():[];let hands={};if(kind==='galaxy'){hands[me().userId]=deck.splice(0,3);hands[me().partnerId]=deck.splice(0,3);}const capsules=kind==='roulette'?shuffle(['safe','safe','safe','safe','bomb']):[];const started=await commit({type:'start',kind,deck,hands,capsules},'');if(started)view=kind;render();}
  async function endActive(){if(!s.gameId||busy)return; if(!confirm('Akhiri permainan ini untuk kedua pemain?'))return;const ended=await commit({type:'end'},'');if(!ended)return;view='lobby';render();}
- async function commit(action,body=''){if(busy||(!myTurn()&&!['start','end'].includes(action.type)))return false;busy=true;render();try{const row=await send({game:'arcade',type:'event',gameId:action.type==='start'?crypto.randomUUID():s.gameId,seq:action.type==='start'?0:s.seq,action},body);ingest(row);return true;}catch(e){toast('Aksi belum tersinkron. Periksa koneksi lalu coba lagi.',{type:'error'});return false;}finally{busy=false;render();}}
+ async function commit(action,body=''){if(busy||(!myTurn()&&!['start','end'].includes(action.type)))return false;busy=true;render();try{const row=await send({game:'arcade',type:'event',gameId:action.type==='start'?crypto.randomUUID():s.gameId,seq:action.type==='start'?0:s.seq,action},body);ingest(row);return true;}catch(e){
+ console.error('[GAME ZONE] Gagal menyimpan aksi:',e);
+ const detail=e?.message||e?.details||e?.hint||String(e);
+ alert('GAGAL MENYIMPAN AKSI GAME\\n\\n'+detail);
+ toast('Aksi belum tersinkron: '+detail,{type:'error'});
+ return false;
+}finally{busy=false;render();}}
  function openPicker(kind){modal=kind;render();}
  function closePicker(){modal=null;render();}
  function render(){ensure();root.replaceChildren();const shell=el('div','gz-shell'),head=el('header','gz-head');head.append(el('div','','✦ OUR UNIVERSE ARCADE'));head.append(button('×',close,'gz-close'));shell.append(head);
