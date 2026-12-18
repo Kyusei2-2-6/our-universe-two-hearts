@@ -6,16 +6,17 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -23,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -30,76 +32,94 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Night = Color(0xFF090B18)
-private val Panel = Color(0xFF171B34)
-private val Lavender = Color(0xFFD9B8FF)
-private val Muted = Color(0xFFA9AAC5)
-private val Pink = Color(0xFFE66CA9)
-private val Cyan = Color(0xFF70C9D8)
+private val Ink = Color(0xFF080A14)
+private val Panel = Color(0xFF151B30)
+private val Panel2 = Color(0xFF1D2540)
+private val Violet = Color(0xFFD2BFFF)
+private val Rose = Color(0xFFEEA4D0)
+private val Aqua = Color(0xFF8DDBD5)
+private val Muted = Color(0xFFAAB2CA)
+private val Line = Color(0x25FFFFFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(9, 11, 24)
-        window.navigationBarColor = android.graphics.Color.rgb(9, 11, 24)
+        window.statusBarColor = android.graphics.Color.rgb(8, 10, 20)
+        window.navigationBarColor = android.graphics.Color.rgb(8, 10, 20)
         setContent { OurUniverseApp() }
     }
 }
 
-private enum class Destination(val title: String) {
-    Home("Beranda"), Connect("Connect"), Games("Game Zone"), Bond("Our Bond")
-}
-private data class Game(val name: String, val subtitle: String, val emoji: String)
+private enum class Tab(val label: String) { Home("Home"), Connect("Connect"), Games("Games"), Bond("Our Bond") }
+private data class Game(val id: String, val name: String, val subtitle: String, val emoji: String, val accent: Color, val description: String)
+
+private val games = listOf(
+    Game("galaxy", "Galaxy 35", "A cosmic card challenge", "🌌", Violet, "Bangun strategi, kelola total angka, dan manfaatkan kartu kesempatan untuk mengalahkan pasangan."),
+    Game("roulette", "Cosmic Bomb Roulette", "Trust your luck", "💣", Rose, "Buka kapsul satu per satu, kumpulkan poin, dan hindari bom tersembunyi."),
+    Game("snakes", "Snakes & Ladders", "A little chaos, a lot of fun", "🐍", Aqua, "Lempar dadu, naiki tangga, hindari ular, dan berlomba mencapai garis akhir.")
+)
 
 @Composable
 private fun OurUniverseApp() {
-    var destination by remember { mutableStateOf(Destination.Home) }
-    var selectedGame by remember { mutableStateOf<Game?>(null) }
-    val games = listOf(
-        Game("Galaxy 35", "Strategi kartu dan angka", "🌌"),
-        Game("Cosmic Bomb Roulette", "Uji keberuntungan kalian", "💣"),
-        Game("Snakes & Ladders", "Petualangan dua pemain", "🐍")
-    )
+    var tab by remember { mutableStateOf(Tab.Home) }
+    var openedGame by remember { mutableStateOf<Game?>(null) }
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Night, surface = Panel, primary = Lavender,
-        secondary = Pink, onBackground = Color.White, onSurface = Color.White
+        background = Ink, surface = Panel, primary = Violet,
+        secondary = Rose, onBackground = Color.White, onSurface = Color.White
     )) {
-        Surface(Modifier.fillMaxSize(), color = Night) {
-            Column(Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = selectedGame,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "game-detail"
-                ) { game ->
-                    if (game != null) GameDetail(game) { selectedGame = null }
-                    else MainContent(destination, games, onGame = { selectedGame = it })
-                }
-                if (selectedGame == null) {
-                    NavigationBar(containerColor = Color(0xFF101329)) {
-                        Destination.entries.forEach { item ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Ink,
+            bottomBar = {
+                if (openedGame == null) {
+                    NavigationBar(
+                        containerColor = Color(0xF20D1221),
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.border(1.dp, Line)
+                    ) {
+                        Tab.entries.forEach { item ->
+                            val icon = when (item) {
+                                Tab.Home -> Icons.Rounded.Home
+                                Tab.Connect -> Icons.Rounded.FavoriteBorder
+                                Tab.Games -> Icons.Rounded.SportsEsports
+                                Tab.Bond -> Icons.Rounded.AutoAwesome
+                            }
                             NavigationBarItem(
-                                selected = destination == item,
-                                onClick = { destination = item },
-                                icon = {
-                                    Icon(
-                                        when (item) {
-                                            Destination.Home -> Icons.Rounded.Home
-                                            Destination.Connect -> Icons.Rounded.Favorite
-                                            Destination.Games -> Icons.Rounded.SportsEsports
-                                            Destination.Bond -> Icons.Rounded.AutoAwesome
-                                        }, contentDescription = item.title
-                                    )
-                                },
-                                label = { Text(item.title, fontSize = 10.sp) },
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(icon, item.label, Modifier.size(22.dp)) },
+                                label = { Text(item.label, fontSize = 10.sp, fontWeight = FontWeight.Medium) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Lavender,
-                                    selectedTextColor = Lavender,
-                                    indicatorColor = Color(0xFF343052),
-                                    unselectedIconColor = Muted,
-                                    unselectedTextColor = Muted
+                                    selectedIconColor = Violet, selectedTextColor = Violet,
+                                    unselectedIconColor = Muted, unselectedTextColor = Muted,
+                                    indicatorColor = Color(0xFF332B4D)
                                 )
                             )
                         }
+                    }
+                }
+            }
+        ) { padding ->
+            Box(
+                Modifier.fillMaxSize().padding(padding).background(
+                    Brush.verticalGradient(listOf(Color(0xFF11152B), Ink, Color(0xFF090D19)))
+                )
+            ) {
+                AnimatedContent(
+                    targetState = openedGame,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        (fadeIn() + slideInHorizontally { it / 20 }) togetherWith
+                            (fadeOut() + slideOutHorizontally { -it / 20 })
+                    },
+                    label = "page"
+                ) { game ->
+                    if (game != null) GameLanding(game) { openedGame = null }
+                    else when (tab) {
+                        Tab.Home -> HomeScreen(onGames = { tab = Tab.Games }, onGame = { openedGame = it })
+                        Tab.Games -> GameZoneScreen { openedGame = it }
+                        Tab.Connect -> Placeholder("YOUR PRIVATE SPACE", "Closer, even\nwhen apart.", "Pesan, momen, dan hal-hal kecil yang hanya milik kalian.", "♡", Rose)
+                        Tab.Bond -> Placeholder("MADE OF MEMORIES", "Every chapter\nis yours.", "Tempat untuk merawat cerita dan perjalanan kalian bersama.", "✧", Violet)
                     }
                 }
             }
@@ -108,140 +128,163 @@ private fun OurUniverseApp() {
 }
 
 @Composable
-private fun MainContent(
-    destination: Destination,
-    games: List<Game>,
-    onGame: (Game) -> Unit
-) {
-    when (destination) {
-        Destination.Home -> HomeScreen(onGame)
-        Destination.Games -> GameZoneScreen(games, onGame)
-        Destination.Connect -> PlaceholderScreen("Couple Connect", "Ruang komunikasi kalian akan hadir di sini.", "💜")
-        Destination.Bond -> PlaceholderScreen("Our Bond", "Simpan dan rayakan perjalanan hubungan kalian.", "✨")
-    }
-}
-
-@Composable
-private fun HomeScreen(onGame: (Game) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF17152E), Night))
-        ).padding(horizontal = 22.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
-    ) {
-        Spacer(Modifier.height(26.dp))
-        Text("OUR UNIVERSE", color = Lavender, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("Two hearts,\none universe.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Ruang kecil untuk semua cerita besar kalian.", color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(26.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF514079), Color(0xFF202A4C))))
-                .padding(22.dp)
-        ) {
-            Column {
-                Text("✦  YOUR SHARED UNIVERSE", color = Lavender, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                Text("Setiap momen punya tempat.", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(7.dp))
-                Text("Kenangan, pesan, dan permainan kalian dalam satu ruang.", color = Color(0xFFD0CBE2), fontSize = 13.sp)
+private fun HomeScreen(onGames: () -> Unit, onGame: (Game) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(25.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("OUR UNIVERSE", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("A universe made\nfor two.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            Box(Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF614A88), Color(0xFF263D59)))).border(1.dp, Color(0x66D2BFFF), CircleShape), contentAlignment = Alignment.Center) {
+                Text("✦", fontSize = 25.sp, color = Violet)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Text("Your little world. Your favorite person.", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(25.dp))
-        Text("Jelajahi", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        HeroCard()
+        Spacer(Modifier.height(28.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Explore together", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(3.dp))
+                Text("A little something to do, together.", color = Muted, fontSize = 11.sp)
+            }
+            TextButton(onClick = onGames) {
+                Text("See all", color = Violet)
+                Icon(Icons.Rounded.ArrowForward, null, tint = Violet, modifier = Modifier.size(16.dp))
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        val games = listOf(
-            Game("Galaxy 35", "Strategi kartu dan angka", "🌌"),
-            Game("Cosmic Bomb Roulette", "Uji keberuntungan kalian", "💣"),
-            Game("Snakes & Ladders", "Petualangan dua pemain", "🐍")
-        )
-        games.forEach { game -> GameRow(game) { onGame(game) } }
+        games.forEach { game ->
+            GameCard(game) { onGame(game) }
+            Spacer(Modifier.height(12.dp))
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun GameZoneScreen(games: List<Game>, onGame: (Game) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Spacer(Modifier.height(20.dp))
-        Text("GAME ZONE", color = Lavender, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-        Text("Main bersama.", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Pilih permainan untuk kalian berdua.", color = Muted)
-        Spacer(Modifier.height(20.dp))
-        LazyVerticalGrid(columns = GridCells.Fixed(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(games) { GameRow(it) { onGame(it) } }
+private fun HeroCard() {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF463765), Color(0xFF293B59), Color(0xFF1A3442))))
+            .border(1.dp, Color(0x35D9C8FF), RoundedCornerShape(27.dp)).padding(21.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("A SHARED UNIVERSE", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+        }
+        Spacer(Modifier.height(19.dp))
+        Text("Somewhere between\nyou and me.", fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("A home for your moments, little rituals, and memories.", color = Color(0xFFD0D5E6), fontSize = 12.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("MADE FOR TWO", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.weight(1f))
+            Text("✦  ✧  ·  ✦", color = Color(0xFFE6DFFF), fontSize = 16.sp)
         }
     }
 }
 
 @Composable
-private fun GameRow(game: Game, onClick: () -> Unit) {
+private fun GameCard(game: Game, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(Panel).clickable(onClick = onClick).padding(17.dp),
+        Modifier.fillMaxWidth().shadow(7.dp, RoundedCornerShape(21.dp))
+            .clip(RoundedCornerShape(21.dp))
+            .background(Brush.horizontalGradient(listOf(Panel2, Panel)))
+            .border(1.dp, Line, RoundedCornerShape(21.dp))
+            .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF292746)), Alignment.Center) {
+        Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(game.accent.copy(alpha = .13f)).border(1.dp, game.accent.copy(alpha = .25f), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
             Text(game.emoji, fontSize = 27.sp)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(game.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Text(game.subtitle, color = Muted, fontSize = 12.sp)
+            Text(game.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(game.subtitle, fontSize = 11.sp, color = Muted)
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = "Buka", tint = Lavender)
+        Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = .06f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ChevronRight, null, tint = game.accent, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
 @Composable
-private fun GameDetail(game: Game, onBack: () -> Unit) {
-    var showChance by remember { mutableStateOf(true) }
-    Box(Modifier.fillMaxSize().background(Night).padding(20.dp), contentAlignment = Alignment.Center) {
+private fun GameZoneScreen(onGame: (Game) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(28.dp))
+        Text("THE ARCADE", color = Violet, fontSize = 10.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Play your way.", fontSize = 31.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(7.dp))
+        Text("Three little worlds. Two players. Your story.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(24.dp))
+        games.forEach { game ->
+            GameCard(game) { onGame(game) }
+            Spacer(Modifier.height(13.dp))
+        }
+    }
+}
+
+@Composable
+private fun GameLanding(game: Game, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
+            Text("GAME ZONE", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(24.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF30294F), Color(0xFF171B34))))
-                .padding(22.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp))
+                .background(Brush.linearGradient(listOf(game.accent.copy(alpha = .25f), Panel2, Panel)))
+                .border(1.dp, game.accent.copy(alpha = .25f), RoundedCornerShape(29.dp)).padding(25.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali") }
-                Spacer(Modifier.weight(1f))
-                Text("KARTU KESEMPATAN", color = Lavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Box(Modifier.size(92.dp).clip(RoundedCornerShape(27.dp)).background(game.accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                Text(game.emoji, fontSize = 47.sp)
             }
-            Spacer(Modifier.height(12.dp))
-            Text(game.emoji, fontSize = 54.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Quantum Focus", color = Lavender, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(14.dp))
-            Text("Gandakan nilai kartu angka berikutnya.", color = Color(0xFFD0CBE2), fontSize = 15.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = { showChance = false },
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Pink)
-            ) { Text(if (showChance) "Gunakan kartu kesempatan" else "Kartu dipilih", fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onBack,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-            ) { Text("Batal") }
+            Spacer(Modifier.height(20.dp))
+            Text(game.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(game.subtitle, color = game.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(17.dp))
+            Text(game.description, color = Color(0xFFD0D5E6), fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(17.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Construction, null, tint = game.accent)
+            Spacer(Modifier.width(11.dp))
+            Column {
+                Text("Native game in progress", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Gameplay dan multiplayer sedang dipindahkan.", fontSize = 10.sp, color = Muted)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().height(51.dp), shape = RoundedCornerShape(16.dp)) {
+            Text("Back to Game Zone")
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(title: String, description: String, emoji: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(emoji, fontSize = 58.sp)
-        Spacer(Modifier.height(16.dp))
-        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(description, color = Muted, textAlign = TextAlign.Center)
+private fun Placeholder(eyebrow: String, title: String, description: String, symbol: String, accent: Color) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(25.dp), verticalArrangement = Arrangement.Center) {
+        Text(eyebrow, color = accent, fontSize = 10.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Text(symbol, color = accent, fontSize = 58.sp)
         Spacer(Modifier.height(12.dp))
-        Text("Fondasi native — integrasi fitur menyusul.", color = Lavender, fontSize = 12.sp)
+        Text(title, fontSize = 35.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text(description, color = Muted, fontSize = 14.sp, lineHeight = 22.sp)
+        Spacer(Modifier.height(24.dp))
+        Text("A native experience is being crafted.", color = accent, fontSize = 12.sp)
     }
 }
