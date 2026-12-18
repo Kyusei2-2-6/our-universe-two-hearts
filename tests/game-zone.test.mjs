@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { replayArcadeRows, makeDeck, dealChanceCards, getChanceCatalog } from '../js/features/game-zone.js';
+
+const A='player-a',B='player-b';
+const row=(id,sender,recipient,gameId,seq,action,created_at)=>({
+ id,sender_id:sender,recipient_id:recipient,created_at,
+ metadata:{game:'arcade',type:'event',gameId,seq,action}
+});
+const start=(id,kind,extra={})=>row(`start-${id}`,A,B,id,0,{type:'start',kind,...extra},'2026-12-18T00:00:00.000Z');
+
+assert.ok(makeDeck().every(card=>card.value>=0),'Galaxy deck must not contain negative values');
+assert.ok(makeDeck().every(card=>card.type!=='minus'),'Galaxy deck must not contain minus cards');
+const legacy=replayArcadeRows([
+ row('legacy-start',A,B,'legacy-g',0,{type:'start',kind:'galaxy',deck:[{id:'bad',value:-3},{id:'ok',value:4}],hands:{[A]:[{id:'old-minus',value:-3},{id:'old-good',value:2}]}},'2026-12-18T00:00:00.000Z')
+]);
+assert.deepEqual(legacy.deck,[{id:'ok',value:4}],'legacy negative deck cards are filtered');
+assert.deepEqual(legacy.hands[A],[{id:'old-good',value:2}],'legacy negative hand cards are filtered');
+assert.deepEqual(legacy.chanceHands,{},'legacy starts must not invent random chance cards during replay');
+assert.equal(getChanceCatalog('galaxy').length,8,'Galaxy has a varied chance-card catalog');
+assert.equal(getChanceCatalog('snakes').length,8,'Snakes has a varied chance-card catalog');
+assert.equal(getChanceCatalog('roulette').length,8,'Roulette has a varied chance-card catalog');
+assert.equal(dealChanceCards('galaxy',[A,B],{[B]:2})[B].length,5);
+assert.equal(dealChanceCards('galaxy',[A,B],{[B]:3})[B].length,10,'3-loss streak grants five bonus cards');
+
+const chanceA=[{uid:'double-1',id:'double',label:'Supernova',icon:'☀️',desc:'double'}];
+let rows=[
+ start('g1','galaxy',{deck:[],hands:{[A]:[{id:'n5',label:'5',value:5,type:'number'}],[B]:[{id:'n2',label:'2',value:2,type:'number'}]},chanceHands:{[A]:chanceA,[B]:[]}}),
+ row('chance-1',A,B,'g1',0,{type:'chance',index:0,cardId:'double-1'},'2026-12-18T00:00:01.000Z'),
+ row('card-1',A,B,'g1',1,{type:'card',index:0,card:{id:'n5'}},'2026-12-18T00:00:02.000Z')
+];
+let state=replayArcadeRows(rows);
+assert.equal(state.total,10,'Supernova doubles the next Galaxy card');
+assert.equal(state.turn,B,'Turn syncs to the other player after a card');
+assert.deepEqual(replayArcadeRows(rows),replayArcadeRows(rows),'event replay must be deterministic on both devices');
+
+const winRows=[];
+for(let i=0;i<3;i++){
+ const id=`streak-${i}`;
+ winRows.push(row(`start-${id}`,A,B,id,0,{type:'start',kind:'galaxy',hands:{[A]:[{id:`win-${i}`,label:'35',value:35,type:'number'}],[B]:[]},deck:[],chanceHands:{[A]:[],[B]:[]}},`2026-12-18T00:00:0${i*2}.000Z`));
+ winRows.push(row(`win-card-${i}`,A,B,id,0,{type:'card',index:0,card:{id:`win-${i}`}},`2026-12-18T00:00:0${i*2+1}.000Z`));
+}
+state=replayArcadeRows(winRows);
+assert.equal(state.winner,A);
+assert.equal(state.loseStreak[B],3,'losing streak must persist across rounds');
+assert.equal(dealChanceCards('snakes',[A,B],state.loseStreak)[B].length,10);
+
+const snakeId='snake-1';
+state=replayArcadeRows([
+ start(snakeId,'snakes',{chanceHands:{[A]:[{uid:'boost-1',id:'boost'}],[B]:[]}}),
+ row('snake-chance',A,B,snakeId,0,{type:'chance',index:0,cardId:'boost-1'},'2026-12-18T00:00:01.000Z')
+]);
+assert.equal(state.pos[A],3,'Jet Boots advances the active player three spaces');
+
+const rouletteId='roulette-1';
+state=replayArcadeRows([
+ start(rouletteId,'roulette',{capsules:['bomb','safe'],chanceHands:{[A]:[{uid:'shield-1',id:'shield'}],[B]:[]}}),
+ row('roulette-chance',A,B,rouletteId,0,{type:'chance',index:0,cardId:'shield-1'},'2026-12-18T00:00:01.000Z'),
+ row('roulette-bomb',A,B,rouletteId,1,{type:'roulette',index:0},'2026-12-18T00:00:02.000Z')
+]);
+assert.equal(state.winner,null,'Bomb Shield prevents the bomb from ending the round');
+assert.equal(state.scores[A],1);
+assert.equal(state.turn,B);
+
+console.log('Game Zone tests passed: non-negative deck, chance effects, lose streak bonus, snakes, roulette, and turn replay.');

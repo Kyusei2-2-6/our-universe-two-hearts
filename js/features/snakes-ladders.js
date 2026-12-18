@@ -85,7 +85,7 @@ function ensureStyles(){
   if(cssPromise)return cssPromise;
   cssPromise=new Promise(resolve=>{
     const link=document.createElement('link');link.rel='stylesheet';
-    link.href=new URL('../../css/snakes-ladders.css?v=4.9.8',import.meta.url).href;
+    link.href=new URL('../../css/snakes-ladders.css?v=8.1.0',import.meta.url).href;
     link.onload=()=>resolve();link.onerror=()=>resolve();
     document.head.append(link);setTimeout(resolve,1800);
   });
@@ -156,7 +156,7 @@ function buildDie(){
 function setDie(die,face){die.dataset.face=String(face);}
 
 export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
-  let rows=[],ids=new Set(),state=emptyGame(),root=null,els=null,busy=false,opened=false,escapeBound=false;
+  let rows=[],ids=new Set(),state=emptyGame(),root=null,els=null,busy=false,opened=false,escapeBound=false,pollTimer=null,pollBusy=false;
 
   const me=()=>getContext();
   const isMyTurn=()=>Boolean(state.turn&&state.turn===me().userId);
@@ -301,7 +301,9 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
   }
 
   async function refresh(){
+    if(!opened||pollBusy)return;pollBusy=true;
     try{ingest(await load());}catch(error){console.warn('Ular tangga belum bisa memuat langkah:',error);}
+    finally{pollBusy=false;}
   }
 
   async function openGame(){
@@ -309,11 +311,12 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
     await ensureStyles();
     if(!root)buildUI();
     opened=true;root.hidden=false;render();
+    if(!pollTimer)pollTimer=setInterval(refresh,2200);
     await refresh();
     if(opened)render();
   }
 
-  function closeGame(){opened=false;if(root)root.hidden=true;}
+  function closeGame(){opened=false;if(root)root.hidden=true;if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
   function close(){closeGame();}
 
   return{open:openGame,close,reset,ingest,isOpen:()=>opened,isMyTurn,getState:()=>state};
