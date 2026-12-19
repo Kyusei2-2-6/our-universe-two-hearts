@@ -35,14 +35,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF080A14)
-private val Panel = Color(0xFF151B30)
-private val Panel2 = Color(0xFF1D2540)
-private val Violet = Color(0xFFD2BFFF)
-private val Rose = Color(0xFFEEA4D0)
-private val Aqua = Color(0xFF8DDBD5)
-private val Muted = Color(0xFFAAB2CA)
-private val Line = Color(0x25FFFFFF)
+internal val Ink = Color(0xFF080A14)
+internal val Panel = Color(0xFF151B30)
+internal val Panel2 = Color(0xFF1D2540)
+internal val Violet = Color(0xFFD2BFFF)
+internal val Rose = Color(0xFFEEA4D0)
+internal val Aqua = Color(0xFF8DDBD5)
+internal val Muted = Color(0xFFAAB2CA)
+internal val Line = Color(0x25FFFFFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
