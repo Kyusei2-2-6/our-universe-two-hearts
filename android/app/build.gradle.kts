@@ -50,7 +50,7 @@ android {
         .get()
 
     fun buildConfigString(value: String): String =
-        "\"" + value.replace("\\\\", "\\\\\\\\").replace("\"", "\\\\"") + "\""
+        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     defaultConfig {
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
