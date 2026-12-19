@@ -5,6 +5,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+    .orElse(providers.environmentVariable("SUPABASE_URL"))
+    .orElse("https://vqonhdalfdcutojzntdw.supabase.co")
+    .get()
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+    .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
+    .orElse("")
+    .get()
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.ouruniverse.twohearts"
     compileSdk = 35
@@ -15,6 +27,8 @@ android {
         targetSdk = 35
         versionCode = providers.gradleProperty("VERSION_CODE").orElse("1").get().toInt()
         versionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.0-native").get()
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
     }
 
     signingConfigs {
@@ -36,25 +50,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    // Inject client-safe Supabase configuration at build time.
-    // Never place a Supabase service_role key in the Android app.
-    val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
-        .orElse(providers.environmentVariable("SUPABASE_URL"))
-        .orElse("https://vqonhdalfdcutojzntdw.supabase.co")
-        .get()
-    val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
-        .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
-        .orElse("")
-        .get()
-
-    fun buildConfigString(value: String): String =
-        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
-    defaultConfig {
-        buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
     }
 
     compileOptions {
