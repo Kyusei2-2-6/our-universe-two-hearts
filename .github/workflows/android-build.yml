@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - native-android-foundation
+      - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
 permissions:
@@ -38,6 +39,9 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Debug APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle -p android --no-daemon :app:assembleDebug
 
       - name: Upload APK
