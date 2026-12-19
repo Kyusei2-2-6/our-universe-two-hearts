@@ -36,6 +36,11 @@ internal fun AuthScreen() {
     var messageIsError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    fun report(text: String, error: Boolean = false) {
+        message = text
+        messageIsError = error
+    }
+
     LaunchedEffect(Unit) {
         if (DeyandaryBackend.isConfigured()) {
             try {
@@ -46,11 +51,6 @@ internal fun AuthScreen() {
                 report(error.message ?: "Tidak dapat memeriksa sesi akun.", true)
             }
         }
-    }
-
-    fun report(text: String, error: Boolean = false) {
-        message = text
-        messageIsError = error
     }
 
     Column(
