@@ -53,13 +53,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          VERSION_CODE=$((10000 + ${{ github.run_number }}))
           gradle -p android --no-daemon :app:assembleRelease \
-            -PVERSION_CODE=${{ github.run_number }} \
+            -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME=0.1.${{ github.run_number }}
 
       - name: Prepare release files
         run: |
           VERSION_NAME="0.1.${{ github.run_number }}"
+          VERSION_CODE=$((10000 + ${{ github.run_number }}))
           mkdir -p release-output
           cp android/app/build/outputs/apk/release/app-release.apk \
             "release-output/Deyandary-${VERSION_NAME}.apk"
@@ -70,7 +72,7 @@ jobs:
 
           cat > release-output/latest.json <<JSON
           {
-            "versionCode": ${{ github.run_number }},
+            "versionCode": ${VERSION_CODE},
             "versionName": "${VERSION_NAME}",
             "releaseNotes": "Pembaruan Deyandary ${VERSION_NAME}",
             "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${VERSION_NAME}/Deyandary-${VERSION_NAME}.apk",
