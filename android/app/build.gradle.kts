@@ -25,8 +25,8 @@ android {
         applicationId = "com.ouruniverse.twohearts"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.gradleProperty("VERSION_CODE").orElse("1").get().toInt()
-        versionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.0-native").get()
+        versionCode = providers.gradleProperty("VERSION_CODE").orElse("10000").get().toInt()
+        versionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.5-dev").get()
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
     }
