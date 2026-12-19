@@ -121,7 +121,7 @@ private fun OurUniverseApp() {
                     else when (tab) {
                         Tab.Home -> HomeScreen(onGames = { tab = Tab.Games }, onGame = { openedGame = it })
                         Tab.Games -> GameZoneScreen { openedGame = it }
-                        Tab.Connect -> Placeholder("YOUR PRIVATE SPACE", "Closer, even\nwhen apart.", "Pesan, momen, dan hal-hal kecil yang hanya milik kalian.", "♡", Rose)
+                        Tab.Connect -> AuthScreen()
                         Tab.Bond -> Placeholder("MADE OF MEMORIES", "Every chapter\nis yours.", "Tempat untuk merawat cerita dan perjalanan kalian bersama.", "✧", Violet)
                     }
                 }
