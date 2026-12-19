@@ -1,9 +1,13 @@
 name: Deyandary Android Build
 
 on:
+  pull_request:
+    branches:
+      - native-android-foundation
   push:
     branches:
       - native-android-foundation
+      - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
 permissions:
@@ -38,6 +42,9 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build Debug APK
+        env:
+          SUPABASE_URL: https://vqonhdalfdcutojzntdw.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle -p android --no-daemon :app:assembleDebug
 
       - name: Upload APK
