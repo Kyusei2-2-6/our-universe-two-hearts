@@ -33,7 +33,29 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    // Inject client-safe Supabase configuration at build time.
+    // Never place a Supabase service_role key in the Android app.
+    val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+        .orElse(providers.environmentVariable("SUPABASE_URL"))
+        .orElse("https://vqonhdalfdcutojzntdw.supabase.co")
+        .get()
+    val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+        .orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY"))
+        .orElse("")
+        .get()
+
+    fun buildConfigString(value: String): String =
+        "\"" + value.replace("\\\\", "\\\\\\\\").replace("\"", "\\\\"") + "\""
+
+    defaultConfig {
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -60,5 +82,6 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:auth-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.ktor:ktor-client-okhttp:3.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
