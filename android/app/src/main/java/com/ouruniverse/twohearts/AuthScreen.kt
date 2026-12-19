@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.status.SessionStatus
 
 private enum class AuthMode { SignIn, SignUp, Reset }
 
@@ -34,6 +35,18 @@ internal fun AuthScreen() {
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        if (DeyandaryBackend.isConfigured()) {
+            try {
+                DeyandaryBackend.client.auth.sessionStatus.collect { status ->
+                    signedIn = status is SessionStatus.Authenticated
+                }
+            } catch (error: Exception) {
+                report(error.message ?: "Tidak dapat memeriksa sesi akun.", true)
+            }
+        }
+    }
 
     fun report(text: String, error: Boolean = false) {
         message = text
