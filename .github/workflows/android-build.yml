@@ -43,7 +43,7 @@ jobs:
 
       - name: Build Debug APK
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: https://vqonhdalfdcutojzntdw.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle -p android --no-daemon :app:assembleDebug
 
