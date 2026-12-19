@@ -1,6 +1,8 @@
 package com.ouruniverse.twohearts
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -23,7 +25,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
-import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -299,120 +300,73 @@ private fun Placeholder(eyebrow: String, title: String, description: String, sym
 private fun UpdateCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     var update by remember { mutableStateOf<DeyandaryUpdate?>(null) }
-    var downloaded by remember { mutableStateOf<File?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember {
         mutableStateOf("Periksa apakah versi terbaru Deyandary tersedia.")
     }
 
     val buttonLabel = when {
-        busy -> "Memproses..."
-        downloaded != null -> "Pasang Pembaruan"
-        update != null -> "Unduh Pembaruan"
+        busy -> "Memeriksa..."
+        update != null -> "Unduh dari GitHub"
         else -> "Periksa Pembaruan"
     }
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Line, RoundedCornerShape(22.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Line, RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
                         .background(Violet.copy(alpha = 0.13f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = Violet
-                    )
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = Violet)
                 }
-
                 Spacer(Modifier.width(12.dp))
-
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        "DEYANDARY UPDATE",
-                        color = Violet,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
+                    Text("DEYANDARY UPDATE", color = Violet, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(3.dp))
-                    Text("Tetap gunakan versi terbaru", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Pembaruan resmi dan terverifikasi", fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold)
                 }
             }
-
             Spacer(Modifier.height(12.dp))
-
             if (update != null) {
-                Text(
-                    "Versi ${update!!.versionName} tersedia",
-                    color = Aqua,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("Versi ${update!!.versionName} tersedia", color = Aqua,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 if (update!!.releaseNotes.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
-                    Text(
-                        update!!.releaseNotes,
-                        color = Muted,
-                        fontSize = 11.sp,
-                        lineHeight = 17.sp
-                    )
+                    Text(update!!.releaseNotes, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                 }
             }
-
             Spacer(Modifier.height(9.dp))
             Text(status, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
-
             Spacer(Modifier.height(14.dp))
             Button(
                 onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            when {
-                                downloaded != null -> {
-                                    AppUpdater.installOrRequestPermission(
-                                        context,
-                                        downloaded!!
-                                    )
-                                    status = "Jika diminta, izinkan pemasangan aplikasi dari sumber ini. Kembali ke Deyandary lalu tekan Pasang Pembaruan lagi."
+                    if (update != null) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update!!.apkUrl)))
+                        status = "Unduhan dibuka melalui browser. Setelah selesai, buka APK dan ikuti pemasang Android."
+                    } else {
+                        scope.launch {
+                            busy = true
+                            try {
+                                update = AppUpdater.checkForUpdate(context)
+                                status = if (update == null) {
+                                    "Deyandary sudah menggunakan versi terbaru."
+                                } else {
+                                    "Pembaruan ditemukan. Unduh melalui GitHub resmi."
                                 }
-
-                                update != null -> {
-                                    val file = AppUpdater.downloadUpdate(
-                                        context,
-                                        update!!
-                                    )
-                                    downloaded = file
-                                    status = "Unduhan selesai dan SHA-256 cocok. APK siap dipasang."
-                                }
-
-                                else -> {
-                                    val result = AppUpdater.checkForUpdate(context)
-                                    update = result
-                                    status = if (result == null) {
-                                        "Deyandary sudah menggunakan versi terbaru."
-                                    } else {
-                                        "Pembaruan ditemukan. Tekan Unduh Pembaruan untuk melanjutkan."
-                                    }
-                                }
+                            } catch (error: Exception) {
+                                status = "Gagal: ${error.message ?: "Terjadi kesalahan."}"
+                            } finally {
+                                busy = false
                             }
-                        } catch (error: Exception) {
-                            status = "Gagal: ${error.message ?: "Terjadi kesalahan."}"
-                        } finally {
-                            busy = false
                         }
                     }
                 },
@@ -420,16 +374,12 @@ private fun UpdateCard() {
                 modifier = Modifier.fillMaxWidth().height(47.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF39334F),
-                    contentColor = Color.White
+                    containerColor = Color(0xFF39334F), contentColor = Color.White
                 )
             ) {
                 if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(17.dp),
-                        color = Violet,
-                        strokeWidth = 2.dp
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(17.dp),
+                        color = Violet, strokeWidth = 2.dp)
                     Spacer(Modifier.width(9.dp))
                 }
                 Text(buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
