@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 
 private enum class AuthMode { SignIn, SignUp, Reset }
@@ -63,14 +64,10 @@ internal fun AuthScreen() {
         Spacer(Modifier.height(13.dp))
         Text(
             when {
-                signedIn -> "Welcome
-back."
-                mode == AuthMode.SignUp -> "A space
-for two."
-                mode == AuthMode.Reset -> "Find your
-way back."
-                else -> "Closer, even
-when apart."
+                signedIn -> "Welcome\nback."
+                mode == AuthMode.SignUp -> "A space\nfor two."
+                mode == AuthMode.Reset -> "Find your\nway back."
+                else -> "Closer, even\nwhen apart."
             },
             color = Color.White, fontSize = 34.sp, lineHeight = 39.sp,
             fontWeight = FontWeight.Bold
