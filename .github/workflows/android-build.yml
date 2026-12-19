@@ -1,6 +1,9 @@
 name: Deyandary Android Build
 
 on:
+  pull_request:
+    branches:
+      - native-android-foundation
   push:
     branches:
       - native-android-foundation
