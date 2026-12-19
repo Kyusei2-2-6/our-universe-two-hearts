@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-release.yml'
+      - 'android/app/src/main/AndroidManifest.xml'
+      - 'android/app/src/main/java/com/ouruniverse/twohearts/AppUpdater.kt'
+      - 'android/app/src/main/java/com/ouruniverse/twohearts/MainActivity.kt'
 
 permissions:
   contents: write
