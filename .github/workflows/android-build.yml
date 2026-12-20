@@ -11,6 +11,7 @@ on:
       - native-android-foundation
       - native-social-navigation
       - native-photo-attachments
+      - native-feed-realtime
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
