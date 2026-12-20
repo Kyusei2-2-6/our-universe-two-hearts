@@ -1,6 +1,7 @@
 package com.ouruniverse.twohearts
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,8 +48,7 @@ internal fun NativeCreateScreen() {
     ) {
         Spacer(Modifier.height(8.dp))
         Text("CREATE A MOMENT", color = Violet, fontSize = 10.sp, letterSpacing = 2.3.sp, fontWeight = FontWeight.Bold)
-        Text("Simpan hal kecil
-jadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
+        Text("Simpan hal kecil\njadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
         Text("Cerita yang dibuat di sini tersimpan di Universe bersama kalian berdua.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
