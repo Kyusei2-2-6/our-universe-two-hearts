@@ -71,3 +71,7 @@
 .gz-chance-card:not(:disabled),.gz-snake-body,.gz-token,.gz-capsule,.gz-player.is-turn,.gz-card-icon,.gz-card:before{animation:none!important}
 .gz-card:before{display:none}
 @media(prefers-reduced-motion:reduce){.gz-card-choice,.gz-card,.gz-btn,.gz-capsule{transition:none!important}}
+
+/* Clearer player markers on compact phone screens. */
+.gz-token{width:clamp(12px,3.5vw,19px);height:clamp(12px,3.5vw,19px);font-size:clamp(7px,1.9vw,10px)}
+.gz-tokens{gap:2px;bottom:1px}
