@@ -207,6 +207,9 @@ internal fun AuthScreen() {
                                             mode = AuthMode.SignIn
                                             report("Jika email terdaftar, tautan pemulihan akan dikirim ke kotak masuk kamu.")
                                         }
+                                        AuthMode.SetNewPassword -> {
+                                            error("Gunakan tautan pemulihan dari email untuk mengatur password baru.")
+                                        }
                                     }
                                 } catch (error: Exception) {
                                     report(error.message ?: "Terjadi kesalahan. Coba lagi.", true)
