@@ -38,6 +38,19 @@ let rows=[
 let state=replayArcadeRows(rows);
 assert.equal(state.total,10,'Supernova doubles the next Galaxy card');
 assert.equal(state.turn,B,'Turn syncs to the other player after a card');
+
+const jamRows=[
+ start('jam-game','galaxy',{deck:[],hands:{[A]:[{id:'jam-main',label:'2',value:2,type:'number'}],[B]:[]},chanceHands:{[A]:[
+  {uid:'jam-1',id:'jam',label:'Solar Flare',icon:'✨',desc:'skip'},
+  {uid:'trim-1',id:'trim',label:'Nebula Cut',icon:'🌌',desc:'trim'}
+ ],[B]:[]}}),
+ row('jam-first',A,B,'jam-game',0,{type:'chance',index:0,cardId:'jam-1'},'2026-12-18T00:00:01.000Z'),
+ row('jam-second',A,B,'jam-game',1,{type:'chance',index:0,cardId:'trim-1'},'2026-12-18T00:00:02.000Z'),
+ row('jam-main-card',A,B,'jam-game',2,{type:'card',index:0,card:{id:'jam-main'}},'2026-12-18T00:00:03.000Z')
+];
+state=replayArcadeRows(jamRows);
+assert.equal(state.turn,A,'Solar Flare must still skip the opponent after another chance card is used');
+assert.equal(state.effects[B].skip,false,'the skipped turn is consumed only after the active player finishes their card');
 assert.deepEqual(replayArcadeRows(rows),replayArcadeRows(rows),'event replay must be deterministic on both devices');
 
 const winRows=[];

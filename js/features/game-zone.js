@@ -112,7 +112,7 @@ function reduce(s,row){
    else if(card.id==='freeze')n.effects={...s.effects,[other]:{...(s.effects?.[other]||{}),skip:true}};
   }
   n.effects={...n.effects,[row.sender_id]:fx};
-  if(s.kind==='galaxy'&&s.effects?.[other]?.skip){n.effects={...n.effects,[other]:{...s.effects[other],skip:false}};}
+  // Keep the opponent's skip pending until the active player finishes the main card.
   return n;
  }
  if(a.type==='roll'&&s.kind==='snakes'){
