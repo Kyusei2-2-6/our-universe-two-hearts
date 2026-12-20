@@ -10,6 +10,7 @@ on:
       - main
       - native-android-foundation
       - native-social-navigation
+      - native-photo-attachments
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
