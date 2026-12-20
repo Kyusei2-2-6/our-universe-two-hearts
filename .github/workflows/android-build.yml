@@ -13,6 +13,7 @@ on:
       - native-photo-attachments
       - native-feed-realtime
       - fix/profile-update-card-visible
+      - feat/native-turnbase-game
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
