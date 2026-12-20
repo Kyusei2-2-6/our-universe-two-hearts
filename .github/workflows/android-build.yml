@@ -12,6 +12,7 @@ on:
       - native-social-navigation
       - native-photo-attachments
       - native-feed-realtime
+      - fix/profile-update-card-visible
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
