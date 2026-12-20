@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { replayArcadeRows, makeDeck, dealChanceCards, getChanceCatalog } from '../js/features/game-zone.js';
+import { replayArcadeRows, makeDeck, dealChanceCards, getChanceCatalog, createRandomBoard } from '../js/features/game-zone.js';
 
 const A='player-a',B='player-b';
+
+const boardOne=createRandomBoard(),boardTwo=createRandomBoard();
+assert.equal(Object.keys(boardOne).length,12,'each new Snakes round has six ladders and six snakes');
+assert.equal(Object.keys(boardOne).filter(k=>boardOne[k]>Number(k)).length,6,'random board has six ladders');
+assert.equal(Object.keys(boardOne).filter(k=>boardOne[k]<Number(k)).length,6,'random board has six snakes');
+assert.equal(new Set(Object.values(boardOne)).size,12,'random board destinations do not overlap');
+assert.notDeepEqual(boardOne,boardTwo,'new rounds should receive a fresh randomized board');
 const row=(id,sender,recipient,gameId,seq,action,created_at)=>({
  id,sender_id:sender,recipient_id:recipient,created_at,
  metadata:{game:'arcade',type:'event',gameId,seq,action}
@@ -45,11 +52,13 @@ assert.equal(state.loseStreak[B],3,'losing streak must persist across rounds');
 assert.equal(dealChanceCards('snakes',[A,B],state.loseStreak)[B].length,10);
 
 const snakeId='snake-1';
+const savedBoard={3:20,25:4,40:55,70:90,88:60,95:75,10:18,30:50,45:22,60:35,72:42,82:96};
 state=replayArcadeRows([
- start(snakeId,'snakes',{chanceHands:{[A]:[{uid:'boost-1',id:'boost'}],[B]:[]}}),
+ start(snakeId,'snakes',{board:savedBoard,chanceHands:{[A]:[{uid:'boost-1',id:'boost'}],[B]:[]}}),
  row('snake-chance',A,B,snakeId,0,{type:'chance',index:0,cardId:'boost-1'},'2026-12-18T00:00:01.000Z')
 ]);
-assert.equal(state.pos[A],3,'Jet Boots advances the active player three spaces');
+assert.equal(state.pos[A],20,'Jet Boots applies the same saved randomized board on replay');
+assert.deepEqual(state.board,savedBoard,'the board layout is persisted in the shared start event');
 
 const rouletteId='roulette-1';
 state=replayArcadeRows([
