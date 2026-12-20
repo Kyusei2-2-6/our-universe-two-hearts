@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.launch
 
 @Serializable
 private data class NativeFeedEntry(
@@ -24,15 +25,12 @@ private data class NativeFeedEntry(
     val tags: List<String> = emptyList(),
     val favorite: Boolean = false,
     val created_at: String = "",
-    val unlock_at: String? = null
 )
 
 private object NativeFeedRepository {
     suspend fun recentEntries(): List<NativeFeedEntry> {
         val rows = DeyandaryBackend.client.from("entries").select().decodeList<NativeFeedEntry>()
-        return rows
-            .filter { it.unlock_at == null || it.unlock_at <= java.time.Instant.now().toString() }
-            .sortedByDescending { it.event_date ?: it.created_at }
+        return rows.sortedByDescending { it.event_date ?: it.created_at }
     }
 }
 
@@ -41,6 +39,7 @@ internal fun NativeFeedSection() {
     var entries by remember { mutableStateOf<List<NativeFeedEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     suspend fun load() {
         loading = true
@@ -61,7 +60,7 @@ internal fun NativeFeedSection() {
             loading -> Text("Memuat kenangan kalian...", color = Muted, fontSize = 11.sp)
             error != null -> {
                 Text(error!!, color = Rose, fontSize = 11.sp)
-                TextButton(onClick = { kotlinx.coroutines.MainScope().launch { load() } }) {
+                TextButton(onClick = { scope.launch { load() } }) {
                     Text("Coba lagi", color = Violet)
                 }
             }
