@@ -262,8 +262,8 @@ internal fun AuthScreen() {
             Spacer(Modifier.height(15.dp))
             Text("Akun diamankan oleh Supabase Auth. Jangan bagikan password kamu.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-            Spacer(Modifier.height(22.dp))
-            UpdateCard()
         }
+        Spacer(Modifier.height(22.dp))
+        UpdateCard()
     }
 }
