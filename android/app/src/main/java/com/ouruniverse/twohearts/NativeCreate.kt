@@ -38,7 +38,7 @@ internal fun NativeCreateScreen() {
     var expanded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -69,13 +69,13 @@ jadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, font
                 CreateField(location, { location = it }, "Lokasi (opsional)", singleLine = true)
                 CreateField(mood, { mood = it }, "Suasana hati (opsional)", singleLine = true)
                 CreateField(tags, { tags = it }, "Tag, pisahkan dengan koma", singleLine = true)
-                error?.let { Text(it, color = Rose, fontSize = 11.sp) }
+                errorMessage?.let { Text(it, color = Rose, fontSize = 11.sp) }
                 message?.let { Text(it, color = Aqua, fontSize = 11.sp) }
                 Button(
                     onClick = {
                         scope.launch {
                             saving = true
-                            error = null
+                            errorMessage = null
                             message = null
                             try {
                                 val user = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
@@ -85,7 +85,7 @@ jadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, font
                                     put("universe_id", universeId)
                                     put("type", type)
                                     put("title", title.trim())
-                                    put("body", body.trim().ifBlank { null as String? })
+                                    if (body.isNotBlank()) put("body", body.trim())
                                     if (location.isNotBlank()) put("location", location.trim())
                                     if (mood.isNotBlank()) put("mood", mood.trim())
                                     put("tags", buildJsonArray {
@@ -98,7 +98,7 @@ jadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, font
                                 title = ""; body = ""; location = ""; mood = ""; tags = ""
                                 message = "Momen berhasil disimpan ke Universe kalian."
                             } catch (e: Exception) {
-                                error = e.message ?: "Momen belum berhasil disimpan."
+                                errorMessage = e.message ?: "Momen belum berhasil disimpan."
                             } finally {
                                 saving = false
                             }
