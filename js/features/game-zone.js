@@ -1,7 +1,23 @@
-/* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
+import { events } from '../core/event-bus.js';\n/* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function isArcadeRow(row){const m=row?.metadata;return m?.game==='arcade'&&(m.type==='event'||!!m.action_data);}
 const JUMPS={4:14,9:31,20:38,28:84,40:59,51:67,63:81,71:91,17:7,54:34,62:19,64:60,87:24,93:73,95:75,99:78};
+export function createRandomBoard(){
+ const board={},starts=new Set(),destinations=new Set();
+ const add=(up)=>{
+  let tries=0;
+  while(tries++<500){
+   const from=2+Math.floor(Math.random()*96),span=up?8+Math.floor(Math.random()*28):8+Math.floor(Math.random()*34);
+   const to=up?Math.min(99,from+span):Math.max(2,from-span);
+   if(to===from||starts.has(from)||starts.has(to)||destinations.has(from)||destinations.has(to))continue;
+   starts.add(from);destinations.add(to);board[from]=to;return true;
+  }
+  return false;
+ };
+ for(let i=0;i<6;i++)add(true);
+ for(let i=0;i<6;i++)add(false);
+ return board;
+}
 const shuffle=a=>{const x=[...a];for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
 const fresh=(loseStreak={})=>({gameId:null,kind:null,players:[],turn:null,seq:0,pos:{},scores:{},winner:null,deck:[],hands:{},total:0,capsules:[],chanceHands:{},loseStreak:{...loseStreak},effects:{},log:[]});
 const chanceCatalog={
@@ -57,7 +73,7 @@ function reduce(s,row){
  if(!isArcadeRow(row))return s;const m=row.metadata||{},a=m.action||m.action_data||{};
  if(a.type==='start'){
   const players=[row.sender_id,row.recipient_id],streak={...(s.loseStreak||{})};
-  return {...fresh(streak),gameId:m.gameId||`legacy-${row.id}`,kind:a.kind,players,turn:row.sender_id,seq:0,pos:{[row.sender_id]:0,[row.recipient_id]:0},scores:{[row.sender_id]:0,[row.recipient_id]:0},deck:(a.deck||[]).filter(card=>Number(card?.value??0)>=0),hands:Object.fromEntries(Object.entries(a.hands||{}).map(([id,hand])=>[id,(hand||[]).filter(card=>Number(card?.value??0)>=0)])),capsules:a.capsules||[],chanceHands:a.chanceHands||{},effects:{[row.sender_id]:{},[row.recipient_id]:{}},log:[]};
+  return {...fresh(streak),gameId:m.gameId||`legacy-${row.id}`,kind:a.kind,board:a.board&&Object.keys(a.board).length?a.board:{...JUMPS},players,turn:row.sender_id,seq:0,pos:{[row.sender_id]:0,[row.recipient_id]:0},scores:{[row.sender_id]:0,[row.recipient_id]:0},deck:(a.deck||[]).filter(card=>Number(card?.value??0)>=0),hands:Object.fromEntries(Object.entries(a.hands||{}).map(([id,hand])=>[id,(hand||[]).filter(card=>Number(card?.value??0)>=0)])),capsules:a.capsules||[],chanceHands:a.chanceHands||{},effects:{[row.sender_id]:{},[row.recipient_id]:{}},log:[]};
  }
  if(a.type==='end'&&s.gameId&&(!m.gameId||m.gameId===s.gameId))return fresh(s.loseStreak);
  if(!s.gameId||m.gameId!==s.gameId||s.winner||row.sender_id!==s.turn||m.seq!==s.seq)return s;
@@ -79,12 +95,12 @@ function reduce(s,row){
   }else if(s.kind==='snakes'){
    if(card.id==='shield')fx.snakeShield=true;
    else if(card.id==='reroll')fx.reroll=true;
-   else if(card.id==='boost'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+3))};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
-   else if(card.id==='ladder'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+5))};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
+   else if(card.id==='boost'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+3),s.board||JUMPS)};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
+   else if(card.id==='ladder'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+5),s.board||JUMPS)};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
    else if(card.id==='trap')n.pos={...s.pos,[other]:Math.max(0,(s.pos[other]||0)-3)};
    else if(card.id==='swap')n.pos={...s.pos,[row.sender_id]:s.pos[other]||0,[other]:s.pos[row.sender_id]||0};
-   else if(card.id==='spring'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+2))};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
-   else if(card.id==='teleport'){const current=s.pos[row.sender_id]||0;const ladder=Object.keys(JUMPS).map(Number).filter(pos=>JUMPS[pos]>pos&&pos>current).sort((a,b)=>a-b)[0];n.pos={...s.pos,[row.sender_id]:ladder?JUMPS[ladder]:applyJump(Math.min(100,current+5))};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
+   else if(card.id==='spring'){n.pos={...s.pos,[row.sender_id]:applyJump(Math.min(100,(s.pos[row.sender_id]||0)+2),s.board||JUMPS)};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
+   else if(card.id==='teleport'){const current=s.pos[row.sender_id]||0;const ladder=Object.keys(s.board||JUMPS).map(Number).filter(pos=>(s.board||JUMPS)[pos]>pos&&pos>current).sort((a,b)=>a-b)[0];n.pos={...s.pos,[row.sender_id]:ladder?(s.board||JUMPS)[ladder]:applyJump(Math.min(100,current+5),s.board||JUMPS)};if(n.pos[row.sender_id]===100)return finish(n,row.sender_id);}
   }else if(s.kind==='roulette'){
    if(card.id==='shield')fx.shield=true;
    else if(card.id==='double')fx.doubleNext=true;
@@ -103,8 +119,8 @@ function reduce(s,row){
   const old=s.pos[row.sender_id]||0;let p=old+a.roll;
   if(p<=100)p=applyJump(p);else p=old;
   const fx={...(s.effects?.[row.sender_id]||{})};
-  if(fx.snakeShield&&JUMPS[old+a.roll]!==undefined&&JUMPS[old+a.roll]<(old+a.roll)){p=Math.min(100,old+a.roll);fx.snakeShield=false;}
-  if(fx.boostNext){p=applyJump(Math.min(100,p+3));fx.boostNext=false;}
+  if(fx.snakeShield&&(s.board||JUMPS)[old+a.roll]!==undefined&&(s.board||JUMPS)[old+a.roll]<(old+a.roll)){p=Math.min(100,old+a.roll);fx.snakeShield=false;}
+  if(fx.boostNext){p=applyJump(Math.min(100,p+3),s.board||JUMPS);fx.boostNext=false;}
   n.pos={...s.pos,[row.sender_id]:p};n.effects={...s.effects,[row.sender_id]:fx};
   if(p===100)return finish(n,row.sender_id);
   const reroll=fx.reroll;fx.reroll=false;n.effects={...n.effects,[row.sender_id]:fx};
@@ -150,10 +166,10 @@ function arcadePoint(n){
  const index=n-1,row=Math.floor(index/10),offset=index%10,col=row%2?9-offset:offset;
  return{x:col*10+5,y:95-row*10};
 }
-function arcadeBoardArt(){
+function arcadeBoardArt(board=JUMPS){
  const svg=document.createElementNS(SVG_NS,'svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('class','gz-board-art');svg.setAttribute('aria-hidden','true');
  let si=0;
- for(const[from,to]of Object.entries(JUMPS)){
+ for(const[from,to]of Object.entries(board)){
   const a=arcadePoint(Number(from)),b=arcadePoint(to),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len*1.15,ny=dx/len*1.15;
   const group=document.createElementNS(SVG_NS,'g');
   if(to>Number(from)){
@@ -181,11 +197,11 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function el(tag,cls,txt){let n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
  function ensure(){if(root)return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../../css/game-zone.css?v=8.1.0',import.meta.url).href;document.head.append(link);root=el('section','gz-overlay');root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Our Universe Arcade');root.setAttribute('data-capture-ignore','true');document.body.append(root);}
  function button(txt,fn,cls='gz-btn'){const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b;}
- let pollTimer=null,pollBusy=false;
+ let pollTimer=null,pollBusy=false;\n events.on('realtime:change',event=>{if(event.detail?.table==='couple_messages'&&opened)refresh();});
  async function refresh(){if(!opened||pollBusy)return;pollBusy=true;try{ingest(await load());if(s.gameId&&view==='lobby'&&!s.winner)view=s.kind;if(!s.gameId)view='lobby';if(opened)render();}catch(error){console.warn('[GAME ZONE] Sinkronisasi cadangan gagal:',error?.message||error);}finally{pollBusy=false;}}
  function close(){if(root)root.hidden=true;opened=false;modal=null;if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
  function open(){ensure();opened=true;root.hidden=false;view=s.gameId&&!s.winner?s.kind:'lobby';render();if(!pollTimer)pollTimer=setInterval(refresh,2200);refresh();}
- async function start(kind){if(!me().partnerId)return toast('Pasangan belum terhubung.',{type:'error'});if(s.gameId&&!s.winner&&!confirm('Akhiri permainan aktif dan mulai baru?'))return;if(s.gameId){const ended=await commit({type:'end'},'');if(!ended)return;}const deck=kind==='galaxy'?makeDeck():[];let hands={};if(kind==='galaxy'){hands[me().userId]=deck.splice(0,3);hands[me().partnerId]=deck.splice(0,3);}const capsules=kind==='roulette'?shuffle(['safe','safe','safe','safe','bomb']):[];const chanceHands=dealChance(kind,[me().userId,me().partnerId],s.loseStreak);const started=await commit({type:'start',kind,deck,hands,capsules,chanceHands},'');if(started)view=kind;render();}
+ async function start(kind){if(!me().partnerId)return toast('Pasangan belum terhubung.',{type:'error'});if(s.gameId&&!s.winner&&!confirm('Akhiri permainan aktif dan mulai baru?'))return;if(s.gameId){const ended=await commit({type:'end'},'');if(!ended)return;}const deck=kind==='galaxy'?makeDeck():[];const board=kind==='snakes'?createRandomBoard():undefined;let hands={};if(kind==='galaxy'){hands[me().userId]=deck.splice(0,3);hands[me().partnerId]=deck.splice(0,3);}const capsules=kind==='roulette'?shuffle(['safe','safe','safe','safe','bomb']):[];const chanceHands=dealChance(kind,[me().userId,me().partnerId],s.loseStreak);const started=await commit({type:'start',kind,deck,hands,capsules,chanceHands,...(board?{board}:{})},'');if(started)view=kind;render();}
  async function endActive(){
  if(!s.gameId){toast('Tidak ada permainan aktif.',{type:'error'});return;}
  if(busy){toast('Masih ada aksi sebelumnya yang belum selesai disinkronkan. Tunggu sebentar.',{type:'error'});return;}
@@ -201,9 +217,14 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function render(){ensure();root.replaceChildren();const shell=el('div','gz-shell'),head=el('header','gz-head');head.append(el('div','','✦ OUR UNIVERSE ARCADE'));head.append(button('×',close,'gz-close'));shell.append(head);
  if(view==='lobby'||!s.gameId){const intro=el('div','gz-intro');intro.append(el('h2','','Game Zone'),el('p','','Pilih permainan, lalu bergantian mengambil keputusan.'));shell.append(intro);const grid=el('div','gz-grid');[['snakes','🎲','Ular Tangga','Bidak dua pemain · papan 100 petak'],['roulette','💣','Cosmic Bomb Roulette','Pilih kapsul sendiri · hindari bom'],['galaxy','🌌','Galaxy 35','Pilih kartu dari tanganmu · jangan lewat 35']].forEach(([k,i,t,d])=>{const c=el('button','gz-card');c.type='button';c.append(el('span','gz-card-icon',i),el('strong','',t),el('small','',d));c.onclick=()=>start(k);grid.append(c);});shell.append(grid);}
  else{const title={snakes:'🎲 Ular Tangga',roulette:'💣 Cosmic Bomb Roulette',galaxy:'🌌 Galaxy 35'}[s.kind];shell.append(el('h2','gz-game-title',title));const players=el('div','gz-players');s.players.forEach((id,i)=>{const p=el('div',`gz-player ${id===s.turn?'is-turn':''}`);p.append(el('b','',name(id)),el('strong','',s.kind==='snakes'?`Petak ${s.pos[id]||0}`:`Skor ${s.scores[id]||0}`),el('small','',id===s.turn?'GILIRAN SEKARANG':`Pemain ${i+1}`));players.append(p);});shell.append(players);
- if(s.kind==='snakes'){const board=el('div','gz-board');for(let r=9;r>=0;r--){let nums=Array.from({length:10},(_,i)=>r*10+i+1);if(r%2===1)nums.reverse();for(const n of nums){const cell=el('div','gz-cell');cell.append(el('span','gz-cell-num',String(n)));if(JUMPS[n]){const up=JUMPS[n]>n;cell.classList.add(up?'gz-ladder':'gz-snake');cell.append(el('span','gz-cell-mark',up?'🪜':'🐍'));}const tokens=el('div','gz-tokens');s.players.forEach((id,i)=>{if((s.pos[id]||0)===n){const token=el('i',`gz-token ${i?'is-melly':'is-dedy'}`,i?'M':'D');token.title=name(id);tokens.append(token);}});cell.append(tokens);board.append(cell);}}board.append(arcadeBoardArt());shell.append(board);shell.append(el('p','gz-turn',s.winner?`🏆 ${name(s.winner)} menang!`:myTurn()?'Giliranmu. Lempar dadu.':`Menunggu ${name(s.turn)}…`));if(!s.winner)shell.append(button(busy?'Mengocok…':'🎲 Lempar dadu',()=>{const roll=1+Math.floor(Math.random()*6);commit({type:'roll',roll},'');}));}
+ if(s.kind==='snakes'){const board=el('div','gz-board');for(let r=9;r>=0;r--){let nums=Array.from({length:10},(_,i)=>r*10+i+1);if(r%2===1)nums.reverse();for(const n of nums){const cell=el('div','gz-cell');cell.append(el('span','gz-cell-num',String(n)));if((s.board||JUMPS)[n]){const up=(s.board||JUMPS)[n]>n;cell.classList.add(up?'gz-ladder':'gz-snake');cell.append(el('span','gz-cell-mark',up?'🪜':'🐍'));}const tokens=el('div','gz-tokens');s.players.forEach((id,i)=>{if((s.pos[id]||0)===n){const token=el('i',`gz-token ${i?'is-melly':'is-dedy'}`,i?'M':'D');token.title=name(id);tokens.append(token);}});cell.append(tokens);board.append(cell);}}board.append(arcadeBoardArt(s.board||JUMPS));shell.append(board);shell.append(el('p','gz-turn',s.winner?`🏆 ${name(s.winner)} menang!`:myTurn()?'Giliranmu. Lempar dadu.':`Menunggu ${name(s.turn)}…`));if(!s.winner)shell.append(button(busy?'Mengocok…':'🎲 Lempar dadu',()=>{const roll=1+Math.floor(Math.random()*6);commit({type:'roll',roll},'');}));}
  if(s.kind==='roulette'){shell.append(el('p','gz-turn',s.winner?`🏆 ${name(s.winner)} menang!`:myTurn()?'Pilih satu kapsul yang ingin kamu buka.':'Menunggu pasangan memilih kapsul…'));const capsules=el('div','gz-capsules');(s.capsules||[]).forEach((_,i)=>{const peek=s.effects?.[me().userId]?.peek;const b=button(peek&&_==='bomb'?'💥':'💣',()=>openPicker(`capsule:${i}`),`gz-capsule${peek&&_==='bomb'?' is-revealed':''}`);b.disabled=!myTurn()||busy;capsules.append(b);});shell.append(capsules);}
- if(s.kind==='galaxy'){shell.append(el('div','gz-total',String(s.total)));shell.append(el('p','gz-turn',s.winner?`🏆 ${name(s.winner)} menang!`:myTurn()?'Pilih satu kartu dari tanganmu.':'Menunggu pasangan memainkan kartu…'));const hand=el('div','gz-hand');(s.hands[me().userId]||[]).forEach((card,i)=>{const b=button(card.label,()=>openPicker(`card:${i}`),'gz-card-choice');b.append(el('small','',card.type==='reverse'?'Balik giliran':'Kartu angka'));b.disabled=!myTurn()||busy;hand.append(b);});if(!hand.children.length&&!s.winner)hand.append(el('p','gz-muted','Tidak ada kartu tersisa.'));shell.append(hand);}
+ if(s.kind==='galaxy'){shell.append(el('div','gz-total',String(s.total)));shell.append(el('p','gz-turn',s.winner?`🏆 ${name(s.winner)} menang!`:myTurn()?'Pilih satu kartu dari tanganmu.':'Menunggu pasangan memainkan kartu…'));const hand=el('div','gz-hand');(s.hands[me().userId]||[]).forEach((card,i)=>{const b=button(card.label,()=>openPicker(`card:${i}`),'gz-card-choice');b.append(el('small','',card.type==='reverse'?'Balik giliran':'Kartu angka'));b.disabled=!myTurn()||busy;
+ let dragStart=null;
+ b.addEventListener('pointerdown',event=>{if(b.disabled)return;dragStart={x:event.clientX,y:event.clientY};b.setPointerCapture?.(event.pointerId);});
+ b.addEventListener('pointerup',event=>{if(!dragStart)return;const dx=event.clientX-dragStart.x,dy=event.clientY-dragStart.y;dragStart=null;if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)*1.15&&!b.disabled){event.preventDefault();event.stopPropagation();closePicker();commit({type:'card',index:i,card:{id:card.id}},'');}});
+ b.addEventListener('pointercancel',()=>{dragStart=null;});
+ hand.append(b);});if(!hand.children.length&&!s.winner)hand.append(el('p','gz-muted','Tidak ada kartu tersisa.'));shell.append(hand);}
  const chanceHand=s.chanceHands?.[me().userId]||[];
  if(chanceHand.length){const chancePanel=el('section','gz-chance-panel');chancePanel.append(el('div','gz-chance-heading','✨ KARTU KESEMPATAN'),el('p','gz-chance-note',`Sisa ${chanceHand.length} kartu · gunakan saat giliranmu`));const chanceRow=el('div','gz-chance-row');chanceHand.forEach((card,i)=>{const b=button(`${card.icon} ${card.label}`,()=>openPicker(`chance:${i}`),'gz-chance-card');b.disabled=!myTurn()||busy||Boolean(s.winner);chanceRow.append(b);});chancePanel.append(chanceRow);shell.append(chancePanel);}
  if(s.winner)shell.append(button('Main lagi',()=>{view='lobby';s=fresh(s.loseStreak);render();},'gz-btn gz-secondary'));shell.append(button('Akhiri permainan untuk kedua pemain',endActive,'gz-btn gz-danger'));shell.append(button('← Menu Game Zone',()=>{view='lobby';render();},'gz-btn gz-secondary'));
