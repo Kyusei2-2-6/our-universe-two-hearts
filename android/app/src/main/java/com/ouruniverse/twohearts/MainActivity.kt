@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { Home("Home"), Connect("Connect"), Games("Games"), Bond("Our Bond") }
+private enum class Tab(val label: String) { Home("Home"), Universe("Universe"), Create("Create"), Activity("Activity"), Profile("Profile") }
 private data class Game(val id: String, val name: String, val subtitle: String, val emoji: String, val accent: Color, val description: String)
 
 private val games = listOf(
@@ -91,15 +91,16 @@ private fun OurUniverseApp() {
                         Tab.entries.forEach { item ->
                             val icon = when (item) {
                                 Tab.Home -> Icons.Rounded.Home
-                                Tab.Connect -> Icons.Rounded.FavoriteBorder
-                                Tab.Games -> Icons.Rounded.SportsEsports
-                                Tab.Bond -> Icons.Rounded.AutoAwesome
+                                Tab.Universe -> Icons.Rounded.Public
+                                Tab.Create -> Icons.Rounded.AddCircleOutline
+                                Tab.Activity -> Icons.Rounded.NotificationsNone
+                                Tab.Profile -> Icons.Rounded.PersonOutline
                             }
                             NavigationBarItem(
                                 selected = tab == item,
                                 onClick = { tab = item },
                                 icon = { Icon(icon, item.label, Modifier.size(22.dp)) },
-                                label = { Text(item.label, fontSize = 10.sp, fontWeight = FontWeight.Medium) },
+                                label = { Text(item.label, fontSize = 9.sp, fontWeight = FontWeight.Medium) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Violet, selectedTextColor = Violet,
                                     unselectedIconColor = Muted, unselectedTextColor = Muted,
@@ -120,17 +121,22 @@ private fun OurUniverseApp() {
                     targetState = openedGame,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        (fadeIn() + slideInHorizontally { it / 20 }) togetherWith
-                            (fadeOut() + slideOutHorizontally { -it / 20 })
+                        (fadeIn() + slideInHorizontally { it / 24 }) togetherWith
+                            (fadeOut() + slideOutHorizontally { -it / 24 })
                     },
                     label = "page"
                 ) { game ->
                     if (game != null) GameLanding(game) { openedGame = null }
                     else when (tab) {
-                        Tab.Home -> HomeScreen(onGames = { tab = Tab.Games }, onGame = { openedGame = it })
-                        Tab.Games -> GameZoneScreen { openedGame = it }
-                        Tab.Connect -> AuthScreen()
-                        Tab.Bond -> Placeholder("MADE OF MEMORIES", "Every chapter\nis yours.", "Tempat untuk merawat cerita dan perjalanan kalian bersama.", "✧", Violet)
+                        Tab.Home -> HomeScreen(
+                            onUniverse = { tab = Tab.Universe },
+                            onCreate = { tab = Tab.Create },
+                            onProfile = { tab = Tab.Profile }
+                        )
+                        Tab.Universe -> UniverseScreen(onGame = { openedGame = it })
+                        Tab.Create -> CreateScreen()
+                        Tab.Activity -> ActivityScreen()
+                        Tab.Profile -> ProfileScreen()
                     }
                 }
             }
@@ -139,43 +145,129 @@ private fun OurUniverseApp() {
 }
 
 @Composable
-private fun HomeScreen(onGames: () -> Unit, onGame: (Game) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-        Spacer(Modifier.height(25.dp))
+private fun HomeScreen(onUniverse: () -> Unit, onCreate: () -> Unit, onProfile: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("OUR UNIVERSE", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("A universe made\nfor two.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("DEYANDARY", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.6.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Your little universe.", fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
-            Box(Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF614A88), Color(0xFF263D59)))).border(1.dp, Color(0x66D2BFFF), CircleShape), contentAlignment = Alignment.Center) {
-                Text("✦", fontSize = 25.sp, color = Violet)
+            IconButton(onClick = onProfile) {
+                Icon(Icons.Rounded.AccountCircle, "Profile", tint = Violet, modifier = Modifier.size(28.dp))
+            }
+            IconButton(onClick = onUniverse) {
+                Icon(Icons.Rounded.Public, "Our Universe", tint = Muted, modifier = Modifier.size(25.dp))
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("Your little world. Your favorite person.", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(15.dp))
+        Text("YOUR TWO-PERSON SPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(11.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoupleAvatar("You", Violet)
+            Spacer(Modifier.width(10.dp))
+            Icon(Icons.Rounded.Favorite, null, tint = Rose, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
+            CoupleAvatar("Your person", Rose)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onUniverse) { Text("Open space", color = Violet, fontSize = 11.sp) }
+        }
+        Spacer(Modifier.height(19.dp))
         HeroCard()
-        Spacer(Modifier.height(16.dp))
-        UpdateCard()
-        Spacer(Modifier.height(28.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(23.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Explore together", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Your shared moments", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(3.dp))
-                Text("A little something to do, together.", color = Muted, fontSize = 11.sp)
+                Text("A private feed, made for just the two of you.", color = Muted, fontSize = 11.sp)
             }
-            TextButton(onClick = onGames) {
-                Text("See all", color = Violet)
-                Icon(Icons.Rounded.ArrowForward, null, tint = Violet, modifier = Modifier.size(16.dp))
+            TextButton(onClick = onCreate) {
+                Icon(Icons.Rounded.Add, null, tint = Violet, modifier = Modifier.size(17.dp))
+                Text("Create", color = Violet, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCreate),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(54.dp).clip(CircleShape).background(Violet.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Violet, modifier = Modifier.size(25.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Make your first memory", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(5.dp))
+                Text("Photos, little notes, and moments belong in your shared universe.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                Text("Create a moment  →", color = Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("A space for two. No audience, just you both.", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun CoupleAvatar(label: String, accent: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(accent.copy(alpha = .14f)).border(1.dp, accent.copy(alpha = .55f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Person, null, tint = accent, modifier = Modifier.size(23.dp))
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(label, color = Muted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun UniverseScreen(onGame: (Game) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(25.dp))
+        Text("YOUR SHARED SPACE", color = Violet, fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Our Universe", fontSize = 31.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("One universe, two people, a life of little things.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(20.dp))
+        HeroCard()
+        Spacer(Modifier.height(22.dp))
+        Text("Explore your universe", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(5.dp))
+        Text("Memories, planets, rituals, and games will live here together.", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(15.dp))
         games.forEach { game ->
             GameCard(game) { onGame(game) }
             Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(15.dp))
+    }
+}
+
+@Composable
+private fun CreateScreen() {
+    Placeholder("ADD TO YOUR UNIVERSE", "Every little thing\ncan be a memory.", "Tempat membuat momen bersama: foto, catatan, suara, dan cerita. Composer native akan dihubungkan ke data lama tanpa menghapus kenangan yang sudah tersimpan.", "＋", Violet)
+}
+
+@Composable
+private fun ActivityScreen() {
+    Placeholder("YOUR SHARED ACTIVITY", "Stay close,\nwherever you are.", "Notifikasi, komentar, reaksi, dan aktivitas pasangan akan dikumpulkan di sini dan disinkronkan secara realtime.", "♡", Rose)
+}
+
+@Composable
+private fun ProfileScreen() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Text("YOUR ACCOUNT", color = Violet, fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(7.dp))
+        Text("Profile & settings", fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(17.dp))
+        AuthScreen()
+        Spacer(Modifier.height(18.dp))
+        UpdateCard()
+        Spacer(Modifier.height(20.dp))
     }
 }
 
