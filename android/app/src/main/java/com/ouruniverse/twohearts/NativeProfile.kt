@@ -28,9 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.currentSessionOrNull
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -51,12 +49,11 @@ internal data class NativeProfile(
 
 internal object NativeProfileRepository {
     suspend fun getMyProfile(): NativeProfile {
-        val userId = DeyandaryBackend.client.auth.currentSessionOrNull()?.user?.id
+        val authenticated = DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated
+        val userId = authenticated?.session?.user?.id
             ?: error("Sesi akun tidak ditemukan. Silakan masuk kembali.")
         return DeyandaryBackend.client.from("profiles").select {
-            filter {
-                filter(column = "id", operator = FilterOperator.EQ, value = userId)
-            }
+            eq("id", userId)
         }.decodeSingle<NativeProfile>()
     }
 }
