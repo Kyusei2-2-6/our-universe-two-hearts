@@ -66,6 +66,7 @@ internal fun AuthScreen() {
         Spacer(Modifier.height(13.dp))
         Text(
             when {
+                passwordRecovery -> "Find your\nway back."
                 signedIn -> "Welcome\nback."
                 mode == AuthMode.SignUp -> "A space\nfor two."
                 mode == AuthMode.Reset -> "Find your\nway back."
@@ -212,9 +213,11 @@ internal fun AuthScreen() {
                                 } finally { busy = false }
                             }
                         },
-                        enabled = !busy && email.isNotBlank() &&
-                            (mode == AuthMode.Reset || password.isNotBlank()) &&
-                            (mode != AuthMode.SignUp || displayName.isNotBlank()),
+                        enabled = !busy &&
+                            (passwordRecovery || email.isNotBlank()) &&
+                            (if (passwordRecovery) password.length >= 8 && confirmPassword == password
+                             else (mode == AuthMode.Reset || password.isNotBlank()) &&
+                                  (mode != AuthMode.SignUp || displayName.isNotBlank())),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
