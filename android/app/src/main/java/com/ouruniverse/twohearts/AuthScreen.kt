@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 
-private enum class AuthMode { SignIn, SignUp, Reset }
+private enum class AuthMode { SignIn, SignUp, Reset, SetNewPassword }
 
 @Composable
 internal fun AuthScreen() {
@@ -30,6 +30,8 @@ internal fun AuthScreen() {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    val passwordRecovery by DeyandaryBackend.passwordRecoveryPending.collectAsState()
     var passwordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var signedIn by remember { mutableStateOf(false) }
@@ -77,6 +79,7 @@ internal fun AuthScreen() {
             when {
                 signedIn -> "Akun Deyandary kamu sudah terhubung."
                 mode == AuthMode.SignUp -> "Buat akun untuk mulai menyimpan ruang kalian."
+                passwordRecovery -> "Tautan valid. Buat password baru untuk mengamankan akunmu."
                 mode == AuthMode.Reset -> "Kami akan mengirim tautan pemulihan ke email kamu."
                 else -> "Masuk untuk melanjutkan ke ruang pribadi kalian."
             },
@@ -84,7 +87,7 @@ internal fun AuthScreen() {
         )
         Spacer(Modifier.height(26.dp))
 
-        if (signedIn) {
+        if (signedIn && !passwordRecovery) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -132,19 +135,19 @@ internal fun AuthScreen() {
                         )
                         Spacer(Modifier.height(11.dp))
                     }
-                    OutlinedTextField(
+                    if (!passwordRecovery) OutlinedTextField(
                         value = email, onValueChange = { email = it.trim() },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Email") },
                         leadingIcon = { Icon(Icons.Rounded.Mail, null) },
                         shape = RoundedCornerShape(14.dp)
                     )
-                    if (mode != AuthMode.Reset) {
+                    if (mode != AuthMode.Reset || passwordRecovery) {
                         Spacer(Modifier.height(11.dp))
                         OutlinedTextField(
                             value = password, onValueChange = { password = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Password") },
+                            label = { Text(if (passwordRecovery) "Password baru" else "Password") },
                             leadingIcon = { Icon(Icons.Rounded.Lock, null) },
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
@@ -152,6 +155,16 @@ internal fun AuthScreen() {
                                     Text(if (passwordVisible) "Sembunyikan" else "Lihat", fontSize = 10.sp)
                                 }
                             },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                    if (passwordRecovery) {
+                        Spacer(Modifier.height(11.dp))
+                        OutlinedTextField(
+                            value = confirmPassword, onValueChange = { confirmPassword = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Ulangi password baru") },
+                            visualTransformation = PasswordVisualTransformation(),
                             shape = RoundedCornerShape(14.dp)
                         )
                     }
@@ -167,7 +180,16 @@ internal fun AuthScreen() {
                                 busy = true
                                 report("")
                                 try {
-                                    when (mode) {
+                                    if (passwordRecovery) {
+                                        require(password == confirmPassword) { "Konfirmasi password belum sama." }
+                                        DeyandaryBackend.updatePassword(password)
+                                        DeyandaryBackend.finishPasswordRecovery()
+                                        confirmPassword = ""
+                                        password = ""
+                                        mode = AuthMode.SignIn
+                                        signedIn = true
+                                        report("Password berhasil diperbarui. Akun lama kamu tetap sama.")
+                                    } else when (mode) {
                                         AuthMode.SignIn -> {
                                             DeyandaryBackend.signIn(email, password)
                                             signedIn = true
@@ -206,6 +228,7 @@ internal fun AuthScreen() {
                                 AuthMode.SignIn -> "Masuk"
                                 AuthMode.SignUp -> "Buat akun"
                                 AuthMode.Reset -> "Kirim tautan pemulihan"
+                                AuthMode.SetNewPassword -> "Simpan password baru"
                             },
                             fontWeight = FontWeight.SemiBold
                         )
@@ -220,7 +243,7 @@ internal fun AuthScreen() {
                                 Text("Belum punya akun? Daftar", color = Violet, fontSize = 12.sp)
                             }
                         }
-                        else -> TextButton(onClick = { mode = AuthMode.SignIn; report("") }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        else -> if (!passwordRecovery) TextButton(onClick = { mode = AuthMode.SignIn; report("") }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("Kembali ke login", color = Violet, fontSize = 12.sp)
                         }
                     }
