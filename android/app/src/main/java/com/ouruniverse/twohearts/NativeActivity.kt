@@ -1,6 +1,8 @@
 package com.ouruniverse.twohearts
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,7 +52,7 @@ internal fun NativeActivityScreen() {
 
     LaunchedEffect(Unit) { refresh() }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("YOUR SHARED ACTIVITY", color = Violet, fontSize = 10.sp, letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
         Text("Things happening\ntogether.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
         Text("Jejak perubahan di ruang pribadi kalian.", color = Muted, fontSize = 12.sp)
