@@ -188,23 +188,7 @@ private fun HomeScreen(onUniverse: () -> Unit, onCreate: () -> Unit, onProfile: 
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onCreate),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Panel)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(54.dp).clip(CircleShape).background(Violet.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Violet, modifier = Modifier.size(25.dp))
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Make your first memory", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(5.dp))
-                Text("Photos, little notes, and moments belong in your shared universe.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
-                Text("Create a moment  →", color = Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        NativeFeedSection()
         Spacer(Modifier.height(18.dp))
         Text("A space for two. No audience, just you both.", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(20.dp))
