@@ -29,7 +29,12 @@ private data class NativeUniverseMember(val universe_id: String, val user_id: St
 @Serializable
 private data class NativeUniverse(val id: String, val name: String, val invite_code: String, val invite_closed_at: String? = null)
 
-private object NativeUniverseRepository {
+internal object NativeUniverseRepository {
+    suspend fun currentUniverseId(): String {
+        val memberships = DeyandaryBackend.client.from("universe_members").select().decodeList<NativeUniverseMember>()
+        return memberships.firstOrNull()?.universe_id ?: error("Hubungkan akun ke Universe terlebih dahulu.")
+    }
+
     suspend fun getMyUniverse(): Pair<NativeUniverse, List<NativeUniverseMember>>? {
         val memberships = DeyandaryBackend.client.from("universe_members").select().decodeList<NativeUniverseMember>()
         val mine = memberships.firstOrNull() ?: return null
