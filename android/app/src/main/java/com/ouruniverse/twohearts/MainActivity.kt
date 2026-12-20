@@ -135,7 +135,7 @@ private fun OurUniverseApp() {
                         )
                         Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it })
                         Tab.Create -> NativeCreateScreen()
-                        Tab.Activity -> ActivityScreen()
+                        Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()
                     }
                 }
