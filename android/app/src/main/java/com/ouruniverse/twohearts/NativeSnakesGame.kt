@@ -84,7 +84,7 @@ private fun nativeReplaySnakes(rows: List<NativeGameMessage>): NativeSnakesState
     rows.forEach { row ->
         val meta = row.metadata
         if (meta["game"]?.jsonPrimitive?.contentOrNull != "arcade") return@forEach
-        val action = meta["action"] as? JsonObject ?: return@forEach
+        val action = (meta["action"] ?: meta["action_data"]) as? JsonObject ?: return@forEach
         when (action["type"]?.jsonPrimitive?.contentOrNull) {
             "start" -> {
                 if (action["kind"]?.jsonPrimitive?.contentOrNull != "snakes") return@forEach
