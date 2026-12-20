@@ -2,6 +2,8 @@ package com.ouruniverse.twohearts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -57,7 +59,7 @@ internal fun AuthScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Ink)
+        modifier = Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp).padding(top = 30.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.Start
     ) {
@@ -260,6 +262,8 @@ internal fun AuthScreen() {
             Spacer(Modifier.height(15.dp))
             Text("Akun diamankan oleh Supabase Auth. Jangan bagikan password kamu.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Spacer(Modifier.height(22.dp))
+            UpdateCard()
         }
     }
 }
