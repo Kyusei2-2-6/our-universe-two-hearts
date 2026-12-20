@@ -49,7 +49,7 @@ private data class NativeSnakesState(
 private object NativeSnakesRepository {
     suspend fun context(): Triple<String, String, String> {
         val client = DeyandaryBackend.client
-        val userId = client.auth.currentUserOrNull()?.id ?: error("Sesi akun tidak ditemukan.")
+        val userId = (client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)?.session?.user?.id ?: error("Sesi akun tidak ditemukan.")
         val members = client.from("universe_members").select().decodeList<NativeUniverseMember>()
         val mine = members.firstOrNull { it.user_id == userId } ?: error("Hubungkan akun ke Universe terlebih dahulu.")
         val partner = members.firstOrNull { it.universe_id == mine.universe_id && it.user_id != userId }
