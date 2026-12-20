@@ -11,11 +11,11 @@ export function cellPosition(n){
   return{col,row:9-row};
 }
 
-export function emptyGame(){return{gameId:null,players:[],pos:{},turn:null,seq:0,winner:null,log:[],startedBy:null,startedAt:null};}
+export function emptyGame(){return{gameId:null,phase:null,ready:{},players:[],pos:{},turn:null,seq:0,winner:null,log:[],startedBy:null,startedAt:null};}
 
 export function isGameRow(row){
   const meta=row?.metadata;
-  return Boolean(meta&&meta.game==='snakes'&&(meta.type==='start'||meta.type==='roll'));
+  return Boolean(meta&&meta.game==='snakes'&&['start','ready','roll'].includes(meta.type));
 }
 
 function stepFor(from,roll){
@@ -26,16 +26,24 @@ function stepFor(from,roll){
   return{from,landed:target,to:jump,kind:jump>target?'ladder':'snake'};
 }
 
-/* Murni: menerapkan satu baris ke status permainan. Baris yang tidak sah (bukan gilirannya, urutan salah,
-   ganda, setelah permainan selesai) diabaikan, sehingga hasil hitung ulang selalu sama di kedua HP. */
+export function pickFirstPlayer(gameId,players){const ordered=[...(players||[])].sort();if(!ordered.length)return null;const key=String(gameId||'')+'|'+ordered.join('|');let hash=2166136261;for(let i=0;i<key.length;i++){hash^=key.charCodeAt(i);hash=Math.imul(hash,16777619);}return ordered[(hash>>>0)%ordered.length];}
+
+/* Murni: menerapkan satu baris ke status permainan. Baris yang tidak sah diabaikan agar replay identik. */
 export function applyGameRow(state,row){
   if(!isGameRow(row))return state;
   const meta=row.metadata;
   if(meta.type==='start'){
     if(typeof meta.gameId!=='string'||!meta.gameId||!row.sender_id||!row.recipient_id||row.sender_id===row.recipient_id)return state;
-    return{gameId:meta.gameId,players:[row.sender_id,row.recipient_id],pos:{[row.sender_id]:0,[row.recipient_id]:0},turn:row.sender_id,seq:0,winner:null,log:[],startedBy:row.sender_id,startedAt:row.created_at||null};
+    const players=[row.sender_id,row.recipient_id],waiting=meta.phase==='waiting';
+    return{gameId:meta.gameId,phase:waiting?'waiting':'playing',ready:waiting?{[row.sender_id]:false,[row.recipient_id]:false}:{},players,pos:{[row.sender_id]:0,[row.recipient_id]:0},turn:waiting?null:row.sender_id,seq:0,winner:null,log:[],startedBy:row.sender_id,startedAt:row.created_at||null};
   }
-  if(!state.gameId||meta.gameId!==state.gameId||state.winner||row.sender_id!==state.turn||meta.seq!==state.seq)return state;
+  if(!state.gameId||meta.gameId!==state.gameId)return state;
+  if(meta.type==='ready'&&state.phase==='waiting'&&state.players.includes(row.sender_id)){
+    if(state.ready?.[row.sender_id])return state;
+    const ready={...state.ready,[row.sender_id]:true},bothReady=state.players.every(id=>ready[id]);
+    return{...state,ready,phase:bothReady?'playing':'waiting',turn:bothReady?pickFirstPlayer(state.gameId,state.players):null,seq:state.seq+1};
+  }
+  if(state.phase!=='playing'||state.winner||row.sender_id!==state.turn||meta.seq!==state.seq)return state;
   const roll=meta.roll;
   if(!Number.isInteger(roll)||roll<1||roll>6)return state;
   const step=stepFor(state.pos[row.sender_id]||0,roll);
@@ -64,6 +72,7 @@ export function replayGame(rows){
 
 /* Pratinjau satu lemparan tanpa menyimpannya. null jika lemparan tidak sah. */
 export function previewRoll(state,userId,roll){
+  if(state.phase!=='playing')return null;
   const next=applyGameRow(state,{id:null,sender_id:userId,metadata:{game:'snakes',type:'roll',gameId:state.gameId,seq:state.seq,roll}});
   return next===state?null:{state:next,entry:next.log[next.log.length-1]};
 }
@@ -205,14 +214,15 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
     const panel=el('div','snk-panel');
     const die=buildDie();
     const roll=el('button','button button--primary snk-roll','🎲 Lempar dadu');roll.type='button';roll.onclick=()=>rollDice();
-    const controls=el('div','snk-controls');controls.append(die,roll);
+    const ready=el('button','button button--primary snk-ready','SIAP');ready.type='button';ready.onclick=()=>readyGame();
+    const controls=el('div','snk-controls');controls.append(die,roll,ready);
     const log=el('ol','snk-log');
     const banner=el('div','snk-banner');banner.hidden=true;
     const start=el('button','button button--primary snk-start','Mulai main');start.type='button';start.onclick=()=>startGame();
     const again=el('button','button button--ghost snk-new','Game baru');again.type='button';again.onclick=()=>startGame();
     panel.append(banner,controls,log,start,again);
     main.append(wrap,panel);root.append(head,main);
-    els={status,board,tokens,die,roll,log,banner,start,again,main};
+    els={status,board,tokens,die,roll,ready,log,banner,start,again,main};
     document.body.append(root);
     if(!escapeBound){
       document.addEventListener('keydown',event=>{if(event.key==='Escape'&&opened){event.stopPropagation();closeGame();}},true);
@@ -238,10 +248,12 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
       token.classList.toggle('is-stacked',pos>0&&mine===theirs&&key==='partner');
       token.title=`${name}: petak ${pos||'mulai'}`;
     }
-    const myTurn=isMyTurn();
-    els.roll.hidden=!hasGame||Boolean(state.winner);
+    const myTurn=isMyTurn(),waiting=hasGame&&state.phase==='waiting';
+    els.ready.hidden=!waiting;els.ready.disabled=busy||Boolean(state.ready?.[ctx.userId]);
+    els.ready.textContent=state.ready?.[ctx.userId]?'Kamu sudah SIAP ✓':'SIAP';
+    els.roll.hidden=!hasGame||waiting||Boolean(state.winner);
     els.roll.disabled=!myTurn||busy;
-    els.die.hidden=!hasGame;
+    els.die.hidden=!hasGame||waiting;
     els.start.hidden=hasGame;
     els.again.hidden=!hasGame||Boolean(state.winner);
     els.banner.hidden=!state.winner;
@@ -250,6 +262,7 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
     if(fresh.length){const entry=fresh[fresh.length-1];setDie(els.die,entry.roll);els.die.classList.remove('is-pop');void els.die.offsetWidth;els.die.classList.add('is-pop');}
     let text;
     if(!hasGame)text='Belum ada permainan. Ajak dia main!';
+    else if(waiting)text=state.ready?.[ctx.userId]?'Kamu sudah siap. Menunggu pasangan…':`${state.ready?.[ctx.partnerId]?'Pasangan sudah siap. ':'Ruang tunggu: '}Tekan SIAP jika kamu sudah siap bermain.`;
     else if(state.winner)text=state.winner===ctx.userId?'🏆 Kamu menang!':`🏆 ${nameOf(state.winner)} menang!`;
     else if(myTurn)text=lastEntry&&lastEntry.by===ctx.userId&&lastEntry.bonus?'Dapat 6! Lempar lagi 🎲':'Giliranmu! Lempar dadunya 🎲';
     else text=`Giliran ${ctx.partnerName||'pasanganmu'}…`;
@@ -294,9 +307,18 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
     if(state.gameId&&!state.winner&&!window.confirm('Mulai permainan baru? Permainan yang sedang berjalan akan dihentikan.'))return;
     busy=true;
     try{
-      const row=await send({game:'snakes',type:'start',gameId:crypto.randomUUID()},'🎲 Ular tangga: ayo main bareng!');
+      // Semua permainan baru wajib melewati room tunggu bersama sebelum giliran dipilih.
+      const row=await send({game:'snakes',type:'start',phase:'waiting',gameId:crypto.randomUUID()},'🎲 Ular tangga: ayo main bareng!');
       ingest(row);
     }catch(error){toast('Permainan belum bisa dimulai, coba lagi.',{type:'error'});}
+    finally{busy=false;if(opened)render();}
+  }
+
+  async function readyGame(){
+    if(busy||state.phase!=='waiting'||state.ready?.[me().userId])return;
+    busy=true;if(opened)render();
+    try{const row=await send({game:'snakes',type:'ready',gameId:state.gameId},'🎲 Aku siap main Ular Tangga!');ingest(row);}
+    catch(error){toast('Status SIAP belum terkirim. Coba lagi.',{type:'error'});}
     finally{busy=false;if(opened)render();}
   }
 

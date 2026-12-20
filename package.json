@@ -6,7 +6,7 @@
   "description": "A private two-person living galaxy with Cosmic Identity, Relationship Journey, realtime presence, and cinematic shared memories.",
   "scripts": {
     "configure": "node scripts/configure.mjs",
-    "test": "node tests/validate.mjs && node tests/game-zone.test.mjs",
+    "test": "node tests/validate.mjs && node tests/game-zone.test.mjs && node tests/snakes-ladders.test.mjs",
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
     "setup:notifications": "node scripts/setup-notifications.mjs",
