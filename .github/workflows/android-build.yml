@@ -3,10 +3,13 @@ name: Deyandary Android Build
 on:
   pull_request:
     branches:
+      - main
       - native-android-foundation
   push:
     branches:
+      - main
       - native-android-foundation
+      - native-social-navigation
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 
