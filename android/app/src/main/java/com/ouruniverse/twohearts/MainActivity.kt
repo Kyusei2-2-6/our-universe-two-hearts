@@ -370,7 +370,7 @@ private fun Placeholder(eyebrow: String, title: String, description: String, sym
 
 
 @Composable
-private fun UpdateCard() {
+internal fun UpdateCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<DeyandaryUpdate?>(null) }
