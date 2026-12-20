@@ -24,10 +24,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 @Serializable
-private data class NativeUniverseMember(val universe_id: String, val user_id: String, val role: String = "member")
+internal data class NativeUniverseMember(val universe_id: String, val user_id: String, val role: String = "member")
 
 @Serializable
-private data class NativeUniverse(val id: String, val name: String, val invite_code: String, val invite_closed_at: String? = null)
+internal data class NativeUniverse(val id: String, val name: String, val invite_code: String, val invite_closed_at: String? = null)
 
 internal object NativeUniverseRepository {
     suspend fun currentUniverseId(): String {
