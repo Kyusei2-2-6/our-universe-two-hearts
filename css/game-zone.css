@@ -62,3 +62,16 @@
 @keyframes gz-card-hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 @media(max-width:380px){.gz-board{gap:2px;padding:4px}.gz-cell-mark{font-size:7px}.gz-chance-card{min-width:100px}}
 @media(prefers-reduced-motion:reduce){.gz-card-icon,.gz-card:before,.gz-player.is-turn,.gz-token,.gz-capsule,.gz-card-choice:after,.gz-chance-card,.gz-snake-body{animation:none!important;transition:none!important}}
+
+
+/* Touch-first polish: keep the board calm and make Galaxy cards swipeable. */
+.gz-card-choice{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.gz-card-choice:after{animation:none!important}
+.gz-card-choice{transition:transform .12s ease,filter .12s ease}
+.gz-chance-card:not(:disabled),.gz-snake-body,.gz-token,.gz-capsule,.gz-player.is-turn,.gz-card-icon,.gz-card:before{animation:none!important}
+.gz-card:before{display:none}
+@media(prefers-reduced-motion:reduce){.gz-card-choice,.gz-card,.gz-btn,.gz-capsule{transition:none!important}}
+
+/* Clearer player markers on compact phone screens. */
+.gz-token{width:clamp(12px,3.5vw,19px);height:clamp(12px,3.5vw,19px);font-size:clamp(7px,1.9vw,10px)}
+.gz-tokens{gap:2px;bottom:1px}
