@@ -1,0 +1,73 @@
+package com.ouruniverse.twohearts
+
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
+
+@Serializable
+internal data class NativeFeedAttachment(
+    val id: String,
+    val universe_id: String,
+    val entry_id: String,
+    val kind: String = "image",
+    val file_path: String,
+    val file_name: String,
+    val mime_type: String? = null,
+    val size_bytes: Long = 0,
+    val sort_order: Int = 0,
+)
+
+internal object NativeAttachmentsRepository {
+    private const val BUCKET = "universe-files"
+
+    suspend fun forFeed(): List<NativeFeedAttachment> =
+        DeyandaryBackend.client.from("attachments")
+            .select()
+            .decodeList<NativeFeedAttachment>()
+
+    suspend fun uploadImage(
+        universeId: String,
+        entryId: String,
+        userId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ) {
+        require(bytes.isNotEmpty()) { "Foto kosong atau tidak dapat dibaca." }
+        require(bytes.size <= 25 * 1024 * 1024) { "Ukuran foto maksimal 25 MB." }
+
+        val extension = when (mimeType.lowercase()) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/heic", "image/heif" -> "heic"
+            else -> "jpg"
+        }
+        val storedName = "photo-${UUID.randomUUID()}.$extension"
+        val path = "$universeId/$entryId/$storedName"
+        val contentType = runCatching { ContentType.parse(mimeType) }
+            .getOrDefault(ContentType.Image.JPEG)
+
+        DeyandaryBackend.client.storage.from(BUCKET).upload(path, bytes) {
+            upsert = false
+            this.contentType = contentType
+        }
+
+        DeyandaryBackend.client.from("attachments").insert(buildJsonObject {
+            put("universe_id", universeId)
+            put("entry_id", entryId)
+            put("kind", "image")
+            put("file_path", path)
+            put("file_name", fileName.ifBlank { storedName })
+            put("mime_type", mimeType)
+            put("size_bytes", bytes.size.toLong())
+            put("created_by", userId)
+        })
+    }
+
+    suspend fun downloadImage(path: String): ByteArray =
+        DeyandaryBackend.client.storage.from(BUCKET).downloadAuthenticated(path)
+}
