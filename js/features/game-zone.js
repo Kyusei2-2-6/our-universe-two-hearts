@@ -81,6 +81,8 @@ function reduce(s,row){
  if(a.type==='end'&&s.gameId&&(!m.gameId||m.gameId===s.gameId))return fresh(s.loseStreak);
  if(!s.gameId||m.gameId!==s.gameId)return s;
  if(a.type==='ready'&&s.phase==='waiting'&&s.players.includes(row.sender_id)){
+  // Ready events are idempotent: stale/retried submissions must not advance the shared sequence.
+  if(s.ready?.[row.sender_id])return s;
   const ready={...s.ready,[row.sender_id]:true},bothReady=s.players.every(id=>ready[id]);
   return {...s,ready,phase:bothReady?'playing':'waiting',turn:bothReady?pickFirstPlayer(s.gameId,s.players):null,seq:s.seq+1,log:[...s.log.slice(-10),{by:row.sender_id,type:'ready'}]};
  }
