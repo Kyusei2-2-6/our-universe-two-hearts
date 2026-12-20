@@ -10,6 +10,7 @@ on:
       - 'android/app/src/main/java/com/ouruniverse/twohearts/AppUpdater.kt'
       - 'android/app/src/main/java/com/ouruniverse/twohearts/MainActivity.kt'
       - 'android/app/src/main/java/com/ouruniverse/twohearts/AuthScreen.kt'
+      - 'android/app/src/main/java/com/ouruniverse/twohearts/NativeProfile.kt'
       - 'android/app/src/main/java/com/ouruniverse/twohearts/DeyandaryBackend.kt'
       - 'android/app/build.gradle.kts'
 
