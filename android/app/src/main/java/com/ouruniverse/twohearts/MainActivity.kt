@@ -48,9 +48,16 @@ internal val Line = Color(0x25FFFFFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DeyandaryBackend.handleDeepLink(intent)
         window.statusBarColor = android.graphics.Color.rgb(8, 10, 20)
         window.navigationBarColor = android.graphics.Color.rgb(8, 10, 20)
         setContent { OurUniverseApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        DeyandaryBackend.handleDeepLink(intent)
     }
 }
 
