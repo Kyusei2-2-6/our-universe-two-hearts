@@ -1,11 +1,15 @@
 package com.ouruniverse.twohearts
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +98,7 @@ internal fun NativeFeedSection() {
     var entries by remember { mutableStateOf<List<NativeFeedEntry>>(emptyList()) }
     var comments by remember { mutableStateOf<List<NativeFeedComment>>(emptyList()) }
     var reactions by remember { mutableStateOf<List<NativeFeedReaction>>(emptyList()) }
+    var attachments by remember { mutableStateOf<List<NativeFeedAttachment>>(emptyList()) }
     var currentUserId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -111,6 +116,7 @@ internal fun NativeFeedSection() {
             entries = NativeFeedRepository.recentEntries()
             comments = NativeFeedRepository.comments()
             reactions = NativeFeedRepository.reactions()
+            attachments = NativeAttachmentsRepository.forFeed()
         } catch (e: Exception) {
             error = e.message ?: "Kenangan belum dapat dimuat."
         } finally {
@@ -143,6 +149,7 @@ internal fun NativeFeedSection() {
                 val entryComments = comments.filter { it.entry_id == entry.id }
                 val entryReactions = reactions.filter { it.entry_id == entry.id }
                 val myHeart = entryReactions.firstOrNull { it.user_id == currentUserId && it.emoji == "❤️" }
+                val entryAttachments = attachments.filter { it.entry_id == entry.id && it.kind == "image" }
                 val expanded = entry.id in expandedEntryIds
                 val busy = entry.id in busyEntryIds
 
@@ -164,6 +171,9 @@ internal fun NativeFeedSection() {
                         if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "), color = Aqua, fontSize = 10.sp)
                         if (entry.tags.isNotEmpty()) Text(entry.tags.joinToString("  ") { "#$it" }, color = Muted, fontSize = 10.sp)
                         if (entry.favorite) Text("♥  Favorite memory", color = Rose, fontSize = 10.sp)
+                        entryAttachments.forEach { attachment ->
+                            NativeAttachmentImage(attachment.file_path)
+                        }
 
                         HorizontalDivider(color = Line.copy(alpha = .65f))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -252,5 +262,34 @@ internal fun NativeFeedSection() {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun NativeAttachmentImage(path: String) {
+    var image by remember(path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var failed by remember(path) { mutableStateOf(false) }
+
+    LaunchedEffect(path) {
+        try {
+            val bytes = NativeAttachmentsRepository.downloadImage(path)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            image = bitmap?.asImageBitmap()
+            failed = bitmap == null
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+
+    when {
+        image != null -> Image(
+            bitmap = image!!,
+            contentDescription = "Foto kenangan",
+            modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+            contentScale = ContentScale.Crop
+        )
+        failed -> Text("Foto tidak dapat dimuat saat ini.", color = Muted, fontSize = 10.sp)
+        else -> Text("Memuat foto...", color = Muted, fontSize = 10.sp)
     }
 }
