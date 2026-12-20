@@ -274,8 +274,9 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                             Text("Pasangan · $partnerPosition", color = Rose, fontSize = 11.sp)
                         }
                         for (rowIndex in 0 until 10) {
+                            val boardRow = 9 - rowIndex
                             val nums = (0 until 10).map { col ->
-                                if (rowIndex % 2 == 0) rowIndex * 10 + 10 - col else rowIndex * 10 + col + 1
+                                if (boardRow % 2 == 0) boardRow * 10 + col + 1 else boardRow * 10 + 10 - col
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 nums.forEach { number ->
