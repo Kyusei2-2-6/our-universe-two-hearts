@@ -253,7 +253,7 @@ export function createSnakesGame({getContext,load,send,toast=()=>{},onChange}){
     els.ready.textContent=state.ready?.[ctx.userId]?'Kamu sudah SIAP ✓':'SIAP';
     els.roll.hidden=!hasGame||waiting||Boolean(state.winner);
     els.roll.disabled=!myTurn||busy;
-    els.die.hidden=!hasGame;
+    els.die.hidden=!hasGame||waiting;
     els.start.hidden=hasGame;
     els.again.hidden=!hasGame||Boolean(state.winner);
     els.banner.hidden=!state.winner;
