@@ -2,6 +2,8 @@ package com.ouruniverse.twohearts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -100,7 +102,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("UNIVERSE KALIAN", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
                     Text(universe!!.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("\${members.size} dari 2 anggota sudah terhubung", color = Muted, fontSize = 12.sp)
+                    Text("${members.size} dari 2 anggota sudah terhubung", color = Muted, fontSize = 12.sp)
                     Text(if (members.size == 2) "Kalian sudah berada dalam satu Universe." else "Menunggu akun pasangan bergabung.", color = if (members.size == 2) Aqua else Rose, fontSize = 12.sp)
                     if (members.size < 2 && members.firstOrNull()?.role == "owner") {
                         Text("KODE UNDANGAN", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
@@ -111,7 +113,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
             Text("Game Zone", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            games.forEach { game -> TextButton(onClick = { onGame(game) }) { Text("\${game.emoji}  \${game.name}  →", color = game.accent) } }
+            games.forEach { game -> TextButton(onClick = { onGame(game) }) { Text("${game.emoji}  ${game.name}  →", color = game.accent) } }
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
