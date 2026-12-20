@@ -9,6 +9,9 @@ on:
       - 'android/app/src/main/AndroidManifest.xml'
       - 'android/app/src/main/java/com/ouruniverse/twohearts/AppUpdater.kt'
       - 'android/app/src/main/java/com/ouruniverse/twohearts/MainActivity.kt'
+      - 'android/app/src/main/java/com/ouruniverse/twohearts/AuthScreen.kt'
+      - 'android/app/src/main/java/com/ouruniverse/twohearts/DeyandaryBackend.kt'
+      - 'android/app/build.gradle.kts'
 
 permissions:
   contents: write
@@ -55,6 +58,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           VERSION_CODE=$((10000 + ${{ github.run_number }}))
           gradle -p android --no-daemon :app:assembleRelease \
