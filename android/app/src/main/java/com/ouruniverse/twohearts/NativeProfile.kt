@@ -52,9 +52,12 @@ internal object NativeProfileRepository {
         val authenticated = DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated
         val userId = authenticated?.session?.user?.id
             ?: error("Sesi akun tidak ditemukan. Silakan masuk kembali.")
-        return DeyandaryBackend.client.from("profiles").select {
-            eq("id", userId)
-        }.decodeSingle<NativeProfile>()
+        val visibleProfiles = DeyandaryBackend.client
+            .from("profiles")
+            .select()
+            .decodeList<NativeProfile>()
+        return visibleProfiles.firstOrNull { it.id == userId }
+            ?: error("Data profil akun ini belum tersedia di database.")
     }
 }
 
