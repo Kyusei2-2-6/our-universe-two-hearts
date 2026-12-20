@@ -126,7 +126,10 @@ private fun OurUniverseApp() {
                     },
                     label = "page"
                 ) { game ->
-                    if (game != null) {\n                        if (game.id == "snakes") NativeSnakesGameScreen { openedGame = null }\n                        else GameLanding(game) { openedGame = null }\n                    }
+                    if (game != null) {
+                        if (game.id == "snakes") NativeSnakesGameScreen { openedGame = null }
+                        else GameLanding(game) { openedGame = null }
+                    }
                     else when (tab) {
                         Tab.Home -> HomeScreen(
                             onUniverse = { tab = Tab.Universe },
