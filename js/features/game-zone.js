@@ -1,4 +1,3 @@
-import { events } from '../core/event-bus.js';
 /* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function isArcadeRow(row){const m=row?.metadata;return m?.game==='arcade'&&(m.type==='event'||!!m.action_data);}
@@ -199,7 +198,6 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function ensure(){if(root)return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../../css/game-zone.css?v=8.1.0',import.meta.url).href;document.head.append(link);root=el('section','gz-overlay');root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Our Universe Arcade');root.setAttribute('data-capture-ignore','true');document.body.append(root);}
  function button(txt,fn,cls='gz-btn'){const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b;}
  let pollTimer=null,pollBusy=false;
- events.on('realtime:change',event=>{if(event.detail?.table==='couple_messages'&&opened)refresh();});
  async function refresh(){if(!opened||pollBusy)return;pollBusy=true;try{ingest(await load());if(s.gameId&&view==='lobby'&&!s.winner)view=s.kind;if(!s.gameId)view='lobby';if(opened)render();}catch(error){console.warn('[GAME ZONE] Sinkronisasi cadangan gagal:',error?.message||error);}finally{pollBusy=false;}}
  function close(){if(root)root.hidden=true;opened=false;modal=null;if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
  function open(){ensure();opened=true;root.hidden=false;view=s.gameId&&!s.winner?s.kind:'lobby';render();if(!pollTimer)pollTimer=setInterval(refresh,2200);refresh();}
