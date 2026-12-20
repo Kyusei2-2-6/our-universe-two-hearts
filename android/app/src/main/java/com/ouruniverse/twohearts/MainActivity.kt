@@ -62,9 +62,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String) { Home("Home"), Universe("Universe"), Create("Create"), Activity("Activity"), Profile("Profile") }
-private data class Game(val id: String, val name: String, val subtitle: String, val emoji: String, val accent: Color, val description: String)
+internal data class Game(val id: String, val name: String, val subtitle: String, val emoji: String, val accent: Color, val description: String)
 
-private val games = listOf(
+internal val games = listOf(
     Game("galaxy", "Galaxy 35", "A cosmic card challenge", "🌌", Violet, "Bangun strategi, kelola total angka, dan manfaatkan kartu kesempatan untuk mengalahkan pasangan."),
     Game("roulette", "Cosmic Bomb Roulette", "Trust your luck", "💣", Rose, "Buka kapsul satu per satu, kumpulkan poin, dan hindari bom tersembunyi."),
     Game("snakes", "Snakes & Ladders", "A little chaos, a lot of fun", "🐍", Aqua, "Lempar dadu, naiki tangga, hindari ular, dan berlomba mencapai garis akhir.")
@@ -133,7 +133,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> UniverseScreen(onGame = { openedGame = it })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it })
                         Tab.Create -> CreateScreen()
                         Tab.Activity -> ActivityScreen()
                         Tab.Profile -> ProfileScreen()
