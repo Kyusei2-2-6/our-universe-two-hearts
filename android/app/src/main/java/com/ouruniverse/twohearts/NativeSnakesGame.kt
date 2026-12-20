@@ -194,7 +194,10 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
             busy = true; error = null
             try {
                 val metadata = buildJsonObject {
-                    put("game", "arcade"); state.gameId?.let { put("gameId", it) }; put("action", action)
+                    put("game", "arcade")
+                    state.gameId?.let { put("gameId", it) }
+                    put("seq", state.seq)
+                    put("action", action)
                 }
                 NativeSnakesRepository.send(uid, sender, recipient, metadata, body); refresh()
             } catch (e: Exception) { error = e.message ?: "Aksi belum terkirim." }
