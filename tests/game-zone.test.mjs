@@ -61,6 +61,7 @@ assert.equal(pickFirstPlayer(roomId,[A,B]),pickFirstPlayer(roomId,[B,A]),'both d
 const roomRows=[
  row('room-start',A,B,roomId,0,{type:'start',phase:'waiting',kind:'turnbase',target:42,deck:[],hands:{[roomFirst]:[{id:'target-card',label:'42',value:42,type:'number'}],[roomSecond]:[]},chanceHands:{[A]:[],[B]:[]}},'2026-12-19T00:00:00.000Z'),
  row('ready-a',A,B,roomId,0,{type:'ready'},'2026-12-19T00:00:01.000Z'),
+ row('ready-a-retry',A,B,roomId,0,{type:'ready'},'2026-12-19T00:00:01.500Z'),
  row('ready-b',B,A,roomId,0,{type:'ready'},'2026-12-19T00:00:02.000Z'),
  row('target-win',roomFirst,roomSecond,roomId,2,{type:'card',index:0,card:{id:'target-card'}},'2026-12-19T00:00:03.000Z')
 ];
