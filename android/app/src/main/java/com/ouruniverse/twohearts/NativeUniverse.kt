@@ -117,6 +117,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
                 }
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
+            NativeCalendarSection()
             Text("Game Zone", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             games.forEach { game -> TextButton(onClick = { onGame(game) }) { Text("${game.emoji}  ${game.name}  →", color = game.accent) } }
         } else {
