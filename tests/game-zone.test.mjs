@@ -53,6 +53,29 @@ assert.equal(state.turn,A,'Solar Flare must still skip the opponent after anothe
 assert.equal(state.effects[B].skip,false,'the skipped turn is consumed only after the active player finishes their card');
 assert.deepEqual(replayArcadeRows(rows),replayArcadeRows(rows),'event replay must be deterministic on both devices');
 
+
+const roomId='ready-room-42';
+const roomRows=[
+ row('room-start',A,B,roomId,0,{type:'start',phase:'waiting',kind:'turnbase',target:42,deck:[],hands:{[A]:[{id:'target-card',label:'42',value:42,type:'number'}],[B]:[]},chanceHands:{[A]:[],[B]:[]}},'2026-12-19T00:00:00.000Z'),
+ row('ready-a',A,B,roomId,0,{type:'ready'},'2026-12-19T00:00:01.000Z'),
+ row('ready-b',B,A,roomId,0,{type:'ready'},'2026-12-19T00:00:02.000Z'),
+ row('target-win',A,B,roomId,2,{type:'card',index:0,card:{id:'target-card'}},'2026-12-19T00:00:03.000Z')
+];
+state=replayArcadeRows(roomRows);
+assert.equal(state.phase,'playing','room starts only after both players are ready');
+assert.deepEqual(state.ready,{[A]:true,[B]:true},'both ready states are shared');
+assert.equal(state.turn,null,'the game ends immediately when the custom target is reached');
+assert.equal(state.winner,A,'custom target determines the winner');
+assert.equal(state.target,42,'custom target is stored in the shared room start event');
+
+const legacyGalaxy=replayArcadeRows([
+ row('old-galaxy',A,B,'old-galaxy',0,{type:'start',kind:'galaxy',deck:[],hands:{[A]:[{id:'old-35',value:35,type:'number'}],[B]:[]}},'2026-12-18T00:00:00.000Z'),
+ row('old-35-card',A,B,'old-galaxy',0,{type:'card',index:0,card:{id:'old-35'}},'2026-12-18T00:00:01.000Z')
+]);
+assert.equal(legacyGalaxy.target,35,'legacy Galaxy 35 rounds retain their original target');
+assert.equal(legacyGalaxy.kind,'turnbase','legacy Galaxy 35 is displayed under the new Turn Base identity');
+assert.equal(legacyGalaxy.winner,A,'legacy target 35 still resolves correctly');
+
 const winRows=[];
 for(let i=0;i<3;i++){
  const id=`streak-${i}`;
