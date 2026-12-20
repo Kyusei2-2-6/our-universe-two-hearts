@@ -258,17 +258,7 @@ private fun ActivityScreen() {
 
 @Composable
 private fun ProfileScreen() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(20.dp))
-        Text("YOUR ACCOUNT", color = Violet, fontSize = 10.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(7.dp))
-        Text("Profile & settings", fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(17.dp))
-        AuthScreen()
-        Spacer(Modifier.height(18.dp))
-        UpdateCard()
-        Spacer(Modifier.height(20.dp))
-    }
+    AuthScreen()
 }
 
 @Composable
