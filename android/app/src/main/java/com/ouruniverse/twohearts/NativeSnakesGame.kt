@@ -281,12 +281,14 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 nums.forEach { number ->
                                     val you = myPosition == number; val them = partnerPosition == number
+                                    val jump = state.board[number]
                                     Box(Modifier.weight(1f).aspectRatio(1f).background(
                                         when { you && them -> Color(0xFF51466D); you -> Violet.copy(alpha=.32f)
                                             them -> Rose.copy(alpha=.28f); else -> if ((number + rowIndex) % 2 == 0) Panel2 else Panel },
                                         RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(number.toString(), color = Muted, fontSize = 8.sp, lineHeight = 9.sp)
+                                            if (jump != null) Text(if (jump > number) "↗" else "↘", color = if (jump > number) Aqua else Rose, fontSize = 8.sp, lineHeight = 8.sp)
                                             if (you || them) Text("●", color = if (you) Violet else Rose, fontSize = 7.sp, lineHeight = 8.sp)
                                         }
                                     }
