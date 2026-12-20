@@ -54,6 +54,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/deyandary-release.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/deyandary-release.jks" >> "$GITHUB_ENV"
 
+      # Keep native profile changes covered by the release build.
       - name: Build signed Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
