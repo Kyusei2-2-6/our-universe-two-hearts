@@ -1,5 +1,9 @@
 package com.ouruniverse.twohearts
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -9,15 +13,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+@Serializable
+private data class CreatedNativeEntry(val id: String)
 
 private val entryTypes = listOf(
     "memory" to "Kenangan",
@@ -36,11 +45,22 @@ internal fun NativeCreateScreen() {
     var location by remember { mutableStateOf("") }
     var mood by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
+    var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
     var expanded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        selectedPhoto = uri
+        if (uri != null) {
+            errorMessage = null
+            message = "Foto dipilih. Foto akan diunggah bersama momen."
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(20.dp),
@@ -49,7 +69,7 @@ internal fun NativeCreateScreen() {
         Spacer(Modifier.height(8.dp))
         Text("CREATE A MOMENT", color = Violet, fontSize = 10.sp, letterSpacing = 2.3.sp, fontWeight = FontWeight.Bold)
         Text("Simpan hal kecil\njadi kenangan.", color = Color.White, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold)
-        Text("Cerita yang dibuat di sini tersimpan di Universe bersama kalian berdua.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+        Text("Cerita dan foto yang dibuat di sini tersimpan di Universe bersama kalian berdua.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -69,6 +89,25 @@ internal fun NativeCreateScreen() {
                 CreateField(location, { location = it }, "Lokasi (opsional)", singleLine = true)
                 CreateField(mood, { mood = it }, "Suasana hati (opsional)", singleLine = true)
                 CreateField(tags, { tags = it }, "Tag, pisahkan dengan koma", singleLine = true)
+
+                OutlinedButton(
+                    onClick = {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text(if (selectedPhoto == null) "＋  Pilih foto" else "Ganti foto", color = Color.White)
+                }
+                selectedPhoto?.let { uri ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Foto siap dilampirkan", color = Aqua, fontSize = 11.sp)
+                        TextButton(onClick = { selectedPhoto = null }) {
+                            Text("Hapus pilihan", color = Rose, fontSize = 10.sp)
+                        }
+                    }
+                }
+
                 errorMessage?.let { Text(it, color = Rose, fontSize = 11.sp) }
                 message?.let { Text(it, color = Aqua, fontSize = 11.sp) }
                 Button(
@@ -77,6 +116,7 @@ internal fun NativeCreateScreen() {
                             saving = true
                             errorMessage = null
                             message = null
+                            var entryCreated = false
                             try {
                                 val user = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
                                     ?.session?.user?.id ?: error("Sesi akun tidak ditemukan. Silakan masuk kembali.")
@@ -94,11 +134,37 @@ internal fun NativeCreateScreen() {
                                     put("created_by", user)
                                     put("updated_by", user)
                                 }
-                                DeyandaryBackend.client.from("entries").insert(payload)
+                                val entry = DeyandaryBackend.client.from("entries").insert(payload) {
+                                    select()
+                                }.decodeSingle<CreatedNativeEntry>()
+                                entryCreated = true
+
+                                val photoUri = selectedPhoto
+                                if (photoUri != null) {
+                                    val mimeType = context.contentResolver.getType(photoUri)
+                                        ?.takeIf { it.startsWith("image/") }
+                                        ?: "image/jpeg"
+                                    val bytes = context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() }
+                                        ?: error("Foto tidak dapat dibaca dari perangkat.")
+                                    NativeAttachmentsRepository.uploadImage(
+                                        universeId = universeId,
+                                        entryId = entry.id,
+                                        userId = user,
+                                        fileName = "Foto momen",
+                                        mimeType = mimeType,
+                                        bytes = bytes
+                                    )
+                                }
+
                                 title = ""; body = ""; location = ""; mood = ""; tags = ""
+                                selectedPhoto = null
                                 message = "Momen berhasil disimpan ke Universe kalian."
                             } catch (e: Exception) {
-                                errorMessage = e.message ?: "Momen belum berhasil disimpan."
+                                errorMessage = if (entryCreated) {
+                                    "Momen sudah tersimpan, tetapi foto belum terunggah. Coba tambahkan fotonya lagi dari momen tersebut. ${e.message.orEmpty()}"
+                                } else {
+                                    e.message ?: "Momen belum berhasil disimpan."
+                                }
                             } finally {
                                 saving = false
                             }
@@ -111,7 +177,7 @@ internal fun NativeCreateScreen() {
                 ) { Text(if (saving) "Menyimpan..." else "Simpan ke Universe") }
             }
         }
-        Text("Foto dan lampiran akan disambungkan pada tahap berikutnya.", color = Muted, fontSize = 10.sp)
+        Text("Foto disimpan di penyimpanan privat dan hanya dapat diakses anggota Universe.", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(18.dp))
     }
 }
