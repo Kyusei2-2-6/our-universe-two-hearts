@@ -9,13 +9,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
-import kotlinx.serialization.Serializable
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 private data class NativeFeedEntry(
     val id: String,
+    val universe_id: String,
     val type: String,
     val title: String,
     val body: String? = null,
@@ -27,25 +31,86 @@ private data class NativeFeedEntry(
     val created_at: String = "",
 )
 
+@Serializable
+private data class NativeFeedComment(
+    val id: String,
+    val entry_id: String,
+    val user_id: String,
+    val body: String,
+    val created_at: String = "",
+)
+
+@Serializable
+private data class NativeFeedReaction(
+    val id: String,
+    val entry_id: String,
+    val user_id: String,
+    val emoji: String,
+)
+
 private object NativeFeedRepository {
     suspend fun recentEntries(): List<NativeFeedEntry> {
         val rows = DeyandaryBackend.client.from("entries").select().decodeList<NativeFeedEntry>()
         return rows.sortedByDescending { it.event_date ?: it.created_at }
+    }
+
+    suspend fun comments(): List<NativeFeedComment> =
+        DeyandaryBackend.client.from("comments").select().decodeList<NativeFeedComment>()
+
+    suspend fun reactions(): List<NativeFeedReaction> =
+        DeyandaryBackend.client.from("reactions").select().decodeList<NativeFeedReaction>()
+
+    suspend fun addComment(entry: NativeFeedEntry, userId: String, body: String) {
+        DeyandaryBackend.client.from("comments").insert(buildJsonObject {
+            put("universe_id", entry.universe_id)
+            put("entry_id", entry.id)
+            put("user_id", userId)
+            put("body", body.trim())
+        })
+    }
+
+    suspend fun toggleHeart(entry: NativeFeedEntry, userId: String, existing: NativeFeedReaction?) {
+        if (existing != null) {
+            DeyandaryBackend.client.from("reactions").delete {
+                filter {
+                    eq("id", existing.id)
+                    eq("entry_id", entry.id)
+                    eq("user_id", userId)
+                }
+            }
+        } else {
+            DeyandaryBackend.client.from("reactions").insert(buildJsonObject {
+                put("universe_id", entry.universe_id)
+                put("entry_id", entry.id)
+                put("user_id", userId)
+                put("emoji", "❤️")
+            })
+        }
     }
 }
 
 @Composable
 internal fun NativeFeedSection() {
     var entries by remember { mutableStateOf<List<NativeFeedEntry>>(emptyList()) }
+    var comments by remember { mutableStateOf<List<NativeFeedComment>>(emptyList()) }
+    var reactions by remember { mutableStateOf<List<NativeFeedReaction>>(emptyList()) }
+    var currentUserId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var expandedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var commentDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var busyEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
         loading = true
         error = null
         try {
+            currentUserId = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
+                ?.session?.user?.id ?: error("Sesi akun tidak ditemukan.")
             entries = NativeFeedRepository.recentEntries()
+            comments = NativeFeedRepository.comments()
+            reactions = NativeFeedRepository.reactions()
         } catch (e: Exception) {
             error = e.message ?: "Kenangan belum dapat dimuat."
         } finally {
@@ -75,12 +140,18 @@ internal fun NativeFeedSection() {
                 }
             }
             else -> entries.forEach { entry ->
+                val entryComments = comments.filter { it.entry_id == entry.id }
+                val entryReactions = reactions.filter { it.entry_id == entry.id }
+                val myHeart = entryReactions.firstOrNull { it.user_id == currentUserId && it.emoji == "❤️" }
+                val expanded = entry.id in expandedEntryIds
+                val busy = entry.id in busyEntryIds
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Panel)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(entry.type.replaceFirstChar { it.uppercase() }, color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Text((entry.event_date ?: entry.created_at).take(10), color = Muted, fontSize = 9.sp)
@@ -93,6 +164,90 @@ internal fun NativeFeedSection() {
                         if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "), color = Aqua, fontSize = 10.sp)
                         if (entry.tags.isNotEmpty()) Text(entry.tags.joinToString("  ") { "#$it" }, color = Muted, fontSize = 10.sp)
                         if (entry.favorite) Text("♥  Favorite memory", color = Rose, fontSize = 10.sp)
+
+                        HorizontalDivider(color = Line.copy(alpha = .65f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(
+                                enabled = !busy && currentUserId != null,
+                                onClick = {
+                                    val userId = currentUserId ?: return@TextButton
+                                    scope.launch {
+                                        busyEntryIds = busyEntryIds + entry.id
+                                        try {
+                                            NativeFeedRepository.toggleHeart(entry, userId, myHeart)
+                                            reactions = NativeFeedRepository.reactions()
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "Reaksi belum berhasil disimpan."
+                                        } finally {
+                                            busyEntryIds = busyEntryIds - entry.id
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    (if (myHeart != null) "♥  " else "♡  ") + entryReactions.size,
+                                    color = if (myHeart != null) Rose else Muted,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            TextButton(onClick = {
+                                expandedEntryIds = if (expanded) expandedEntryIds - entry.id else expandedEntryIds + entry.id
+                            }) {
+                                Text("Komentar · " + entryComments.size, color = Violet, fontSize = 11.sp)
+                            }
+                        }
+
+                        if (expanded) {
+                            entryComments.sortedBy { it.created_at }.forEach { comment ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        if (comment.user_id == currentUserId) "Kamu" else "Pasangan",
+                                        color = Aqua,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(comment.body, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
+                                }
+                            }
+                            OutlinedTextField(
+                                value = commentDrafts[entry.id].orEmpty(),
+                                onValueChange = { value -> commentDrafts = commentDrafts + (entry.id to value) },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("Tulis komentar...", color = Muted, fontSize = 11.sp) },
+                                shape = RoundedCornerShape(12.dp),
+                                maxLines = 3,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Violet,
+                                    unfocusedBorderColor = Line,
+                                    cursorColor = Violet
+                                )
+                            )
+                            Button(
+                                enabled = !busy && !commentDrafts[entry.id].isNullOrBlank() && currentUserId != null,
+                                onClick = {
+                                    val userId = currentUserId ?: return@Button
+                                    val draft = commentDrafts[entry.id].orEmpty()
+                                    scope.launch {
+                                        busyEntryIds = busyEntryIds + entry.id
+                                        try {
+                                            NativeFeedRepository.addComment(entry, userId, draft)
+                                            commentDrafts = commentDrafts - entry.id
+                                            comments = NativeFeedRepository.comments()
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "Komentar belum berhasil dikirim."
+                                        } finally {
+                                            busyEntryIds = busyEntryIds - entry.id
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D)),
+                                shape = RoundedCornerShape(11.dp)
+                            ) {
+                                Text(if (busy) "Mengirim..." else "Kirim komentar", fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
