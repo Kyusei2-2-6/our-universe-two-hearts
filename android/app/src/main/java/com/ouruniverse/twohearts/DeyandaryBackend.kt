@@ -78,7 +78,10 @@ object DeyandaryBackend {
 
     suspend fun sendPasswordReset(email: String) {
         require(email.isNotBlank()) { "Email tidak boleh kosong." }
-        client.auth.resetPasswordForEmail(email = email.trim())
+        client.auth.resetPasswordForEmail(
+            email = email.trim(),
+            redirectUrl = "deyandary://auth-callback"
+        )
     }
 
     suspend fun updatePassword(password: String) {
