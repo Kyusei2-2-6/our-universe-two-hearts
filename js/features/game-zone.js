@@ -26,7 +26,7 @@ const chanceCatalog={
  galaxy:[
   {id:'trim',label:'Nebula Cut',icon:'🌌',desc:'Kurangi total 5 poin (minimum 0).'},
   {id:'double',label:'Supernova',icon:'☀️',desc:'Nilai kartu angka berikutnya menjadi dua kali lipat.'},
-  {id:'shield',label:'Perisai Kosmik',icon:'🛡️',desc:'Lindungi diri dari satu kali bust di atas 35.'},
+  {id:'shield',label:'Perisai Kosmik',icon:'🛡️',desc:'Lindungi diri dari satu kali melewati target.'},
   {id:'gravity',label:'Gravitasi',icon:'🪐',desc:'Kurangi total 3 poin (minimum 0).'},
   {id:'echo',label:'Echo Turn',icon:'🔁',desc:'Setelah memainkan kartu berikutnya, giliranmu tetap.'},
   {id:'jam',label:'Solar Flare',icon:'✨',desc:'Lawan kehilangan satu kesempatan giliran berikutnya.'},
@@ -203,7 +203,7 @@ export function createArcade({getContext,load,send,toast=()=>{}}){let rows=[],id
  function ingest(input){let changed=false;for(const r of(Array.isArray(input)?input:[input]))if(r&&isArcadeRow(r)&&!ids.has(r.id)){ids.add(r.id);rows.push(r);changed=true;}if(changed){rows.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)));s=rows.reduce(reduce,fresh());if(s.gameId&&view==='lobby'&&!s.winner)view=s.phase==='waiting'?'room':s.kind;if(!s.gameId)view='lobby';if(opened)render();}return s;}
  function reset(){rows=[];ids.clear();s=fresh();close();}
  function el(tag,cls,txt){let n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
- function ensure(){if(root)return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../../css/game-zone.css?v=8.2.0',import.meta.url).href;document.head.append(link);root=el('section','gz-overlay');root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Our Universe Arcade');root.setAttribute('data-capture-ignore','true');document.body.append(root);}
+ function ensure(){if(root)return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('../../css/game-zone.css?v=8.3.0',import.meta.url).href;document.head.append(link);root=el('section','gz-overlay');root.hidden=true;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Our Universe Arcade');root.setAttribute('data-capture-ignore','true');document.body.append(root);}
  function button(txt,fn,cls='gz-btn'){const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b;}
  let pollTimer=null,pollBusy=false;
  async function refresh(){if(!opened||pollBusy)return;pollBusy=true;try{const before=s.gameId;ingest(await load());if(s.gameId&&view==='lobby'&&!s.winner)view=s.phase==='waiting'?'room':s.kind;if(!s.gameId)view='lobby';if(before!==s.gameId&&opened)render();}catch(error){console.warn('[GAME ZONE] Sinkronisasi cadangan gagal:',error?.message||error);}finally{pollBusy=false;}}
