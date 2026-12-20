@@ -3,6 +3,10 @@ package com.ouruniverse.twohearts
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.handleDeeplinks
+import android.content.Intent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
 import kotlinx.serialization.json.buildJsonObject
@@ -15,6 +19,18 @@ import kotlinx.serialization.json.put
  * Supabase Auth, database grants, and Row Level Security policies.
  */
 object DeyandaryBackend {
+    private val _passwordRecoveryPending = MutableStateFlow(false)
+    val passwordRecoveryPending = _passwordRecoveryPending.asStateFlow()
+
+    fun handleDeepLink(intent: Intent) {
+        val uri = intent.data ?: return
+        if (uri.scheme == "deyandary" && uri.host == "auth-callback") {
+            _passwordRecoveryPending.value = true
+            client.handleDeeplinks(intent)
+        }
+    }
+
+    fun finishPasswordRecovery() { _passwordRecoveryPending.value = false }
     private val supabaseUrl: String
         get() = BuildConfig.SUPABASE_URL.trim()
 
@@ -32,7 +48,10 @@ object DeyandaryBackend {
             supabaseUrl = supabaseUrl,
             supabaseKey = publishableKey
         ) {
-            install(Auth)
+            install(Auth) {
+                scheme = "deyandary"
+                host = "auth-callback"
+            }
             install(Postgrest)
         }
     }
@@ -59,7 +78,12 @@ object DeyandaryBackend {
 
     suspend fun sendPasswordReset(email: String) {
         require(email.isNotBlank()) { "Email tidak boleh kosong." }
-        client.auth.resetPasswordForEmail(email.trim())
+        client.auth.resetPasswordForEmail(email = email.trim())
+    }
+
+    suspend fun updatePassword(password: String) {
+        require(password.length >= 8) { "Password baru minimal 8 karakter." }
+        client.auth.updateUser { this.password = password }
     }
 
     suspend fun signOut() {
