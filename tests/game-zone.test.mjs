@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { replayArcadeRows, makeDeck, dealChanceCards, getChanceCatalog, createRandomBoard } from '../js/features/game-zone.js';
+import { replayArcadeRows, makeDeck, dealChanceCards, getChanceCatalog, createRandomBoard, pickFirstPlayer } from '../js/features/game-zone.js';
 
 const A='player-a',B='player-b';
 
@@ -54,18 +54,21 @@ assert.equal(state.effects[B].skip,false,'the skipped turn is consumed only afte
 assert.deepEqual(replayArcadeRows(rows),replayArcadeRows(rows),'event replay must be deterministic on both devices');
 
 
-const roomId='ready-room-42';
+
+const roomId='ready-room-42',roomFirst=pickFirstPlayer(roomId,[A,B]),roomSecond=roomFirst===A?B:A;
+assert.ok([A,B].includes(roomFirst),'random starter must be one of the room members');
+assert.equal(pickFirstPlayer(roomId,[A,B]),pickFirstPlayer(roomId,[B,A]),'both devices derive the same starter independent of player array order');
 const roomRows=[
- row('room-start',A,B,roomId,0,{type:'start',phase:'waiting',kind:'turnbase',target:42,deck:[],hands:{[A]:[{id:'target-card',label:'42',value:42,type:'number'}],[B]:[]},chanceHands:{[A]:[],[B]:[]}},'2026-12-19T00:00:00.000Z'),
+ row('room-start',A,B,roomId,0,{type:'start',phase:'waiting',kind:'turnbase',target:42,deck:[],hands:{[roomFirst]:[{id:'target-card',label:'42',value:42,type:'number'}],[roomSecond]:[]},chanceHands:{[A]:[],[B]:[]}},'2026-12-19T00:00:00.000Z'),
  row('ready-a',A,B,roomId,0,{type:'ready'},'2026-12-19T00:00:01.000Z'),
  row('ready-b',B,A,roomId,0,{type:'ready'},'2026-12-19T00:00:02.000Z'),
- row('target-win',A,B,roomId,2,{type:'card',index:0,card:{id:'target-card'}},'2026-12-19T00:00:03.000Z')
+ row('target-win',roomFirst,roomSecond,roomId,2,{type:'card',index:0,card:{id:'target-card'}},'2026-12-19T00:00:03.000Z')
 ];
 state=replayArcadeRows(roomRows);
 assert.equal(state.phase,'playing','room starts only after both players are ready');
 assert.deepEqual(state.ready,{[A]:true,[B]:true},'both ready states are shared');
 assert.equal(state.turn,null,'the game ends immediately when the custom target is reached');
-assert.equal(state.winner,A,'custom target determines the winner');
+assert.equal(state.winner,roomFirst,'custom target determines the winner');
 assert.equal(state.target,42,'custom target is stored in the shared room start event');
 
 const legacyGalaxy=replayArcadeRows([
