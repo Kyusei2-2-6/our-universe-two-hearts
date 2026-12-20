@@ -15,6 +15,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.subscribe
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -124,7 +130,37 @@ internal fun NativeFeedSection() {
         }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) {
+        load()
+        val client = DeyandaryBackend.client
+        val channel = client.channel("universe-feed-live")
+        val tables = listOf("entries", "comments", "reactions", "attachments")
+        try {
+            tables.forEach { table ->
+                launch {
+                    channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        this.table = table
+                    }.collect {
+                        // Refresh the shared feed after any member changes a moment,
+                        // comment, reaction, or attachment. RLS still scopes all reads.
+                        try {
+                            entries = NativeFeedRepository.recentEntries()
+                            comments = NativeFeedRepository.comments()
+                            reactions = NativeFeedRepository.reactions()
+                            attachments = NativeAttachmentsRepository.forFeed()
+                            error = null
+                        } catch (e: Exception) {
+                            error = e.message ?: "Pembaruan feed belum dapat dimuat."
+                        }
+                    }
+                }
+            }
+            channel.subscribe(blockUntilSubscribed = true)
+            awaitCancellation()
+        } finally {
+            client.realtime.removeChannel(channel)
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         when {
