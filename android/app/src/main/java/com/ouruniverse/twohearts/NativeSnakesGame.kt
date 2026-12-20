@@ -113,7 +113,7 @@ private fun nativeReplaySnakes(rows: List<NativeGameMessage>): NativeSnakesState
             "roll" -> {
                 if (state.phase != "playing" || state.winner != null || row.sender_id != state.turn) return@forEach
                 if (action["gameId"]?.jsonPrimitive?.contentOrNull != state.gameId ||
-                    action["seq"]?.jsonPrimitive?.intOrNull != state.seq) return@forEach
+                    meta["seq"]?.jsonPrimitive?.intOrNull != state.seq) return@forEach
                 val roll = action["roll"]?.jsonPrimitive?.intOrNull ?: return@forEach
                 if (roll !in 1..6) return@forEach
                 val old = state.positions[row.sender_id] ?: 0
