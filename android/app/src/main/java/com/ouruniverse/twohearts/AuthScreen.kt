@@ -98,6 +98,8 @@ internal fun AuthScreen() {
                     Text("Berhasil masuk", color = Aqua, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text(email, color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    NativeProfileCard()
                     Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = {
