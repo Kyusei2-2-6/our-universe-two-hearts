@@ -1,4 +1,5 @@
-import { events } from '../core/event-bus.js';\n/* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
+import { events } from '../core/event-bus.js';
+/* Game Zone v7 — pilihan pemain nyata, state direplay dari event bersama. */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function isArcadeRow(row){const m=row?.metadata;return m?.game==='arcade'&&(m.type==='event'||!!m.action_data);}
 const JUMPS={4:14,9:31,20:38,28:84,40:59,51:67,63:81,71:91,17:7,54:34,62:19,64:60,87:24,93:73,95:75,99:78};
@@ -65,9 +66,9 @@ function finish(n,winner){
  n.turn=null;
  return n;
 }
-function applyJump(position){
+function applyJump(position,board=JUMPS){
  if(position<0)return 0;
- const jump=JUMPS[position];return jump||position;
+ const jump=board?.[position];return jump||position;
 }
 function reduce(s,row){
  if(!isArcadeRow(row))return s;const m=row.metadata||{},a=m.action||m.action_data||{};
@@ -117,7 +118,7 @@ function reduce(s,row){
  }
  if(a.type==='roll'&&s.kind==='snakes'){
   const old=s.pos[row.sender_id]||0;let p=old+a.roll;
-  if(p<=100)p=applyJump(p);else p=old;
+  if(p<=100)p=applyJump(p,s.board||JUMPS);else p=old;
   const fx={...(s.effects?.[row.sender_id]||{})};
   if(fx.snakeShield&&(s.board||JUMPS)[old+a.roll]!==undefined&&(s.board||JUMPS)[old+a.roll]<(old+a.roll)){p=Math.min(100,old+a.roll);fx.snakeShield=false;}
   if(fx.boostNext){p=applyJump(Math.min(100,p+3),s.board||JUMPS);fx.boostNext=false;}
