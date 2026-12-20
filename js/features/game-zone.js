@@ -20,7 +20,7 @@ export function createRandomBoard(){
 }
 const shuffle=a=>{const x=[...a];for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
 const fresh=(loseStreak={})=>({gameId:null,kind:null,phase:null,ready:{},target:35,players:[],turn:null,seq:0,pos:{},scores:{},winner:null,deck:[],hands:{},total:0,capsules:[],chanceHands:{},loseStreak:{...loseStreak},effects:{},log:[]});
-export function pickFirstPlayer(gameId,players){const key=String(gameId||'')+'|'+(players||[]).slice().sort().join('|');let hash=2166136261;for(let i=0;i<key.length;i++){hash^=key.charCodeAt(i);hash=Math.imul(hash,16777619);}return players[Math.abs(hash>>>0)%players.length];}
+export function pickFirstPlayer(gameId,players){const ordered=[...(players||[])].sort();if(!ordered.length)return null;const key=String(gameId||'')+'|'+ordered.join('|');let hash=2166136261;for(let i=0;i<key.length;i++){hash^=key.charCodeAt(i);hash=Math.imul(hash,16777619);}return ordered[(hash>>>0)%ordered.length];}
 const isTurnBase=kind=>kind==='turnbase'||kind==='galaxy';
 const chanceCatalog={
  galaxy:[
