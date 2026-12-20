@@ -194,7 +194,7 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
             busy = true; error = null
             try {
                 val metadata = buildJsonObject {
-                    put("game", "arcade")
+                    put("game", "arcade"); put("type", "event")
                     state.gameId?.let { put("gameId", it) }
                     put("seq", state.seq)
                     put("action", action)
@@ -234,7 +234,7 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                                 put("type", "start"); put("kind", "snakes"); put("phase", "waiting")
                                 put("board", nativeRandomBoard())
                             }
-                            val metadata = buildJsonObject { put("game", "arcade"); put("gameId", id); put("action", action) }
+                            val metadata = buildJsonObject { put("game", "arcade"); put("type", "event"); put("gameId", id); put("action", action) }
                             NativeSnakesRepository.send(uid, sender, recipient, metadata, "🎲 Ular Tangga: room baru menunggu dua pemain siap.")
                             refresh()
                         } catch (e: Exception) { error = e.message ?: "Room belum dapat dibuat." }
@@ -321,7 +321,7 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                                             put("type", "start"); put("kind", "snakes"); put("phase", "waiting")
                                             put("board", nativeRandomBoard())
                                         }
-                                        val metadata = buildJsonObject { put("game", "arcade"); put("gameId", id); put("action", action) }
+                                        val metadata = buildJsonObject { put("game", "arcade"); put("type", "event"); put("gameId", id); put("action", action) }
                                         NativeSnakesRepository.send(uid, sender, recipient, metadata, "🎲 Rematch Ular Tangga: room baru menunggu dua pemain.")
                                         refresh()
                                     } catch (e: Exception) { error = e.message ?: "Room baru gagal dibuat." }
