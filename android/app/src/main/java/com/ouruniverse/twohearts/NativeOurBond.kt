@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -43,13 +45,13 @@ private object NativeOurBondRepository {
     suspend fun save(profile: NativeRelationshipProfile, exists: Boolean) {
         val values = buildJsonObject {
             put("universe_id", profile.universe_id)
-            put("started_on", profile.started_on)
-            put("first_met_on", profile.first_met_on)
+            put("started_on", profile.started_on?.let(::JsonPrimitive) ?: JsonNull)
+            put("first_met_on", profile.first_met_on?.let(::JsonPrimitive) ?: JsonNull)
             put("anniversary_title", profile.anniversary_title)
             put("connection_title", profile.connection_title)
-            put("connected_on", profile.connected_on)
-            put("first_chat_on", profile.first_chat_on)
-            put("first_date_on", profile.first_date_on)
+            put("connected_on", profile.connected_on?.let(::JsonPrimitive) ?: JsonNull)
+            put("first_chat_on", profile.first_chat_on?.let(::JsonPrimitive) ?: JsonNull)
+            put("first_date_on", profile.first_date_on?.let(::JsonPrimitive) ?: JsonNull)
             put("relationship_story", profile.relationship_story)
             put("updated_by", profile.updated_by)
         }
