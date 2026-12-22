@@ -63,7 +63,7 @@ internal object NativeUniverseRepository {
 }
 
 @Composable
-internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
+internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableStateOf<List<NativeUniverseMember>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -117,7 +117,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
                 }
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
-            UniverseFeatureCatalog(onGame = onGame)
+            UniverseFeatureCatalog(onGame = onGame, onCalendar = onCalendar)
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -178,7 +178,7 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 
 
 @Composable
-private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
+private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     val features = listOf(
         Feature("Memories", "📸", "Momen dan kenangan bersama"),
@@ -209,7 +209,6 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
         Feature("About Us", "🤍", "Tentang Deyandary")
     )
     var selected by remember { mutableStateOf<Feature?>(null) }
-    var showCalendar by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("YOUR UNIVERSE APPS", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
@@ -222,7 +221,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
                     Card(modifier = Modifier.weight(1f).height(112.dp), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = Panel), onClick = {
                         when {
                             feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
-                            feature.calendar -> showCalendar = !showCalendar
+                            feature.calendar -> onCalendar()
                             else -> selected = feature
                         }
                     }) {
@@ -236,10 +235,6 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
                 }
                 repeat(3 - rowFeatures.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        if (showCalendar) {
-            TextButton(onClick = { showCalendar = false }, modifier = Modifier.align(Alignment.End)) { Text("Tutup kalender", color = Violet) }
-            NativeCalendarSection()
         }
     }
     selected?.let { feature ->
