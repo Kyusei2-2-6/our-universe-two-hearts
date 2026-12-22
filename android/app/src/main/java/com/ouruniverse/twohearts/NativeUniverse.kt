@@ -228,7 +228,8 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
         when {
             feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
             feature.title == "Timeline" -> onTimeline()
-            feature.title == "Time Capsules" -> onTimeCapsules()\n            feature.title == "Sky Tonight" -> onSkyTonight()
+            feature.title == "Time Capsules" -> onTimeCapsules()
+            feature.title == "Sky Tonight" -> onSkyTonight()
             feature.calendar -> onCalendar()
             feature.title == "Memories" -> onCollection("memory")
             feature.title == "Gallery" -> onCollection("gallery")
