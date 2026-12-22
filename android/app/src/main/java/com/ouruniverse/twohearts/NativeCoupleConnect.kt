@@ -162,7 +162,11 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                         })
                     }
                     NativeCoupleConnectRepository.send(space, uid, partner, "text", "📷 Foto", metadata)
-                    refresh()
+                    messages = NativeCoupleConnectRepository.messages(space)
+                    NativeCoupleConnectRepository.markRead(
+                        space, uid,
+                        messages.filter { it.recipient_id == uid && it.read_at == null }.map { it.id }
+                    )
                 } catch (e: Exception) {
                     error = e.message ?: "Foto belum berhasil dikirim."
                 } finally {
