@@ -17,6 +17,7 @@ on:
       - feat/native-cosmic-bomb-roulette
       - feat/native-supabase-auth-foundation
       - feat/native-couple-connect-media
+      - feat/native-couple-connect-voice-typing
   workflow_dispatch:
 
 permissions:
