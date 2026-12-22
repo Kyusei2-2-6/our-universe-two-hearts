@@ -9,7 +9,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler\nimport androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -129,7 +129,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    fun stopDeviceUpdates() {
+    suspend fun pauseRemoteSharing() {\n        val space = universeId\n        val uid = myId\n        if (space != null && uid != null) NativeCoupleLocationRepository.pause(space, uid)\n    }\n\n    fun leaveLocationScreen() {\n        stopDeviceUpdates()\n        scope.launch {\n            runCatching { pauseRemoteSharing() }\n            onBack()\n        }\n    }\n\n    fun stopDeviceUpdates() {
         listener?.let { runCatching { locationManager.removeUpdates(it) } }
         listener = null
         sharing = false
@@ -271,7 +271,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         }
     }
 
-    val mine = locations.firstOrNull { it.user_id == myId }
+    BackHandler { leaveLocationScreen() }\n\n    val mine = locations.firstOrNull { it.user_id == myId }
     val partner = locations.firstOrNull { it.user_id == partnerId }
     val distance = if (mine != null && partner != null) distanceBetween(mine, partner) else null
 
@@ -286,7 +286,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
+            IconButton(onClick = { leaveLocationScreen() }) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
             Column(Modifier.weight(1f)) {
                 Text("TWO HEARTS · LIVE MAP", color = Violet, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
                 Text("Lokasi Berdua", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -309,7 +309,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
             }
         }
 
-        LocationPersonCard("Lokasimu", mine, sharing || mine?.sharing == true, ::openMap)
+        LocationPersonCard("Lokasimu", mine, sharing || (mine?.sharing == true && isLocationFresh(mine.recorded_at)), ::openMap)
         LocationPersonCard("Lokasi pasangan", partner, partner?.sharing == true && isLocationFresh(partner.recorded_at), ::openMap)
 
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Violet)
