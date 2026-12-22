@@ -22,7 +22,9 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -418,17 +420,21 @@ internal fun NativeFeedSection(entryType: String? = null) {
 
 @Composable
 private fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
-    var image by remember(path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    var failed by remember(path) { mutableStateOf(false) }
+    var image by remember(path, thumbnail) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var failed by remember(path, thumbnail) { mutableStateOf(false) }
 
-    LaunchedEffect(path) {
+    LaunchedEffect(path, thumbnail) {
         try {
-            val bytes = NativeAttachmentsRepository.downloadImage(path)
-            val options = BitmapFactory.Options().apply {
-                // Grid previews use reduced bitmaps instead of decoding full originals.
-                inSampleSize = if (thumbnail) 4 else 1
+            val cached = NativeImageBitmapCache.get(path, thumbnail)
+            val bitmap = cached ?: run {
+                val bytes = NativeAttachmentsRepository.downloadImage(path)
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = if (thumbnail) 4 else 1
+                }
+                withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                }?.also { NativeImageBitmapCache.put(path, thumbnail, it) }
             }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             image = bitmap?.asImageBitmap()
             failed = bitmap == null
         } catch (_: Exception) {
