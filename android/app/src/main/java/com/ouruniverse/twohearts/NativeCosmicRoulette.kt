@@ -78,7 +78,7 @@ private fun rouletteDeal(player:String)=List(5){i->
 private fun rouletteChanceJson(c:RouletteChance)=buildJsonObject{
     put("id",c.id);put("label",c.label);put("icon",c.icon);put("desc",c.desc);put("uid",c.uid)
 }
-private fun rouletteParseChance(e:JsonElement?):List<RouletteChance>=(e as? JsonArray)?.mapNotNull{
+private fun rouletteParseChance(e:JsonElement?): List<RouletteChance> =(e as? JsonArray)?.mapNotNull{
     val o=it as? JsonObject?:return@mapNotNull null
     val id=o["id"]?.jsonPrimitive?.contentOrNull?:return@mapNotNull null
     RouletteChance(id,o["label"]?.jsonPrimitive?.contentOrNull?:id,o["icon"]?.jsonPrimitive?.contentOrNull?:"✦",
@@ -150,6 +150,7 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
                 "bonus"->scores=scores+(row.sender_id to ((scores[row.sender_id]?:0)+2))
                 "freeze"->{val fx=effects[other]?:mutableMapOf();fx["skip"]=true;effects[other]=fx}
             }
+            effects[row.sender_id]=own
             s=s.copy(seq=s.seq+1,chance=s.chance+(row.sender_id to hand),capsules=capsules,
                 effects=effects.mapValues{it.value.toMap()},scores=scores,lastAction="${card.icon} ${card.label}")
             return@forEach
@@ -170,6 +171,7 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
                 if(effects[other]?.get("skip")==true){turn=row.sender_id;effects[other]?.set("skip",false)}
             }
             if(capsules.isEmpty())capsules=(a["nextCapsules"] as? JsonArray)?.mapNotNull{it.jsonPrimitive.contentOrNull}?:emptyList()
+            effects[row.sender_id]=own
             s=s.copy(seq=s.seq+1,capsules=capsules,effects=effects.mapValues{it.value.toMap()},scores=scores,
                 winner=winner,turn=turn,lastAction=if(result=="bomb")"💥 Kapsul berisi bom!" else "✨ Kapsul aman! + poin")
         }
