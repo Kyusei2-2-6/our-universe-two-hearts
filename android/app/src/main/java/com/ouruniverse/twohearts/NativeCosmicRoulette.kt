@@ -130,6 +130,13 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
         val other=s.players.firstOrNull{it!=row.sender_id}?:return@forEach
         val effects=s.effects.mapValues{it.value.toMutableMap()}.toMutableMap()
         val own=effects[row.sender_id]?:mutableMapOf()
+        if (own["skip"] == true) {
+            own["skip"] = false
+            effects[row.sender_id] = own
+            s = s.copy(seq = s.seq + 1, turn = other, effects = effects.mapValues { it.value.toMap() },
+                lastAction = "⏳ Giliran dilewati karena Time Freeze.")
+            return@forEach
+        }
         var capsules=s.capsules
         var scores=s.scores
         var turn: String?=other
@@ -162,13 +169,13 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
             own["peek"]=false
             if(result=="bomb"&&own["shield"]==true){
                 own["shield"]=false;scores=scores+(row.sender_id to ((scores[row.sender_id]?:0)+1))
-                if(effects[other]?.get("skip")==true){turn=row.sender_id;effects[other]?.set("skip",false)}
+                
             }else if(result=="bomb"){
                 winner=other;scores=scores+(other to ((scores[other]?:0)+3));turn=null
             }else{
                 val points=if(own["doubleNext"]==true)2 else 1
                 own["doubleNext"]=false;scores=scores+(row.sender_id to ((scores[row.sender_id]?:0)+points))
-                if(effects[other]?.get("skip")==true){turn=row.sender_id;effects[other]?.set("skip",false)}
+                
             }
             if(capsules.isEmpty())capsules=(a["nextCapsules"] as? JsonArray)?.mapNotNull{it.jsonPrimitive.contentOrNull}?:emptyList()
             effects[row.sender_id]=own

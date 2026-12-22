@@ -164,6 +164,13 @@ private fun tbReplay(rows: List<TurnBaseMessage>): TurnBaseState {
         }
         if (s.phase != "playing" || s.winner != null || row.sender_id != s.turn || meta["seq"]?.jsonPrimitive?.intOrNull != s.seq) return@forEach
         val other = s.players.firstOrNull { it != row.sender_id } ?: return@forEach
+        val currentFx = (s.effects[row.sender_id] ?: emptyMap()).toMutableMap()
+        if (currentFx["skip"] == true) {
+            currentFx["skip"] = false
+            s = s.copy(seq = s.seq + 1, turn = other, effects = s.effects + (row.sender_id to currentFx),
+                lastAction = "⏳ Giliran dilewati karena Solar Flare.")
+            return@forEach
+        }
         if (type == "chance") {
             val hand = (s.chanceHands[row.sender_id] ?: emptyList()).toMutableList()
             val index = a["index"]?.jsonPrimitive?.intOrNull ?: return@forEach
@@ -209,10 +216,7 @@ private fun tbReplay(rows: List<TurnBaseMessage>): TurnBaseState {
             } else if(total==s.target) {
                 winner=row.sender_id;scores=scores+(row.sender_id to ((scores[row.sender_id]?:0)+3));turn=null
             } else if(fx["echo"]==true) { fx["echo"]=false;turn=row.sender_id;effects=effects+(row.sender_id to fx) }
-            else if(s.effects[other]?.get("skip")==true) {
-                val otherFx=(s.effects[other]?:emptyMap()).toMutableMap();otherFx["skip"]=false
-                effects=effects+(other to otherFx);turn=row.sender_id
-            } else if(card.type=="reverse") turn=row.sender_id
+            else if(card.type=="reverse") turn=row.sender_id
             s=s.copy(seq=s.seq+1,total=total,deck=deck,hands=hands,effects=effects,scores=scores,winner=winner,turn=turn,lastAction="Kartu ${card.label} dimainkan")
         }
     }
