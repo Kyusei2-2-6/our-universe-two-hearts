@@ -35,7 +35,8 @@ private val entryTypes = listOf(
     "letter" to "Surat",
     "note" to "Catatan",
     "wish" to "Harapan",
-    "timeline" to "Linimasa"
+    "timeline" to "Linimasa",
+    "music" to "Musik"
 )
 
 @Composable
@@ -47,11 +48,16 @@ internal fun NativeCreateScreen(initialType: String = "memory") {
     var mood by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
     var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
+    var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        selectedAudio = uri
+        if (uri != null) { errorMessage = null; message = "Audio dipilih. File akan disimpan ke playlist bersama." }
+    }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -105,7 +111,17 @@ internal fun NativeCreateScreen(initialType: String = "memory") {
                 CreateField(mood, { mood = it }, "Suasana hati (opsional)", singleLine = true)
                 CreateField(tags, { tags = it }, "Tag, pisahkan dengan koma", singleLine = true)
 
-                OutlinedButton(
+                if (type == "music") {
+                    OutlinedButton(onClick = { audioPicker.launch("audio/*") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Text(if (selectedAudio == null) "♫  Pilih file audio" else "Ganti file audio", color = Color.White)
+                    }
+                    selectedAudio?.let {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Audio siap dilampirkan", color = Aqua, fontSize = 11.sp)
+                            TextButton(onClick = { selectedAudio = null }) { Text("Hapus pilihan", color = Rose, fontSize = 10.sp) }
+                        }
+                    }
+                } else OutlinedButton(
                     onClick = {
                         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
@@ -171,12 +187,20 @@ internal fun NativeCreateScreen(initialType: String = "memory") {
                                     )
                                 }
 
+                                val audioUri = if (type == "music") selectedAudio else null
+                                if (audioUri != null) {
+                                    val mimeType = context.contentResolver.getType(audioUri)?.takeIf { it.startsWith("audio/") } ?: "audio/mpeg"
+                                    val bytes = context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
+                                        ?: error("File audio tidak dapat dibaca dari perangkat.")
+                                    NativeMusicRepository.uploadAudio(universeId, entry.id, user, "Audio musik", mimeType, bytes)
+                                }
+
                                 title = ""; body = ""; location = ""; mood = ""; tags = ""
-                                selectedPhoto = null
+                                selectedPhoto = null; selectedAudio = null
                                 message = "Momen berhasil disimpan ke Universe kalian."
                             } catch (e: Exception) {
                                 errorMessage = if (entryCreated) {
-                                    "Momen sudah tersimpan, tetapi foto belum terunggah. Coba tambahkan fotonya lagi dari momen tersebut. ${e.message.orEmpty()}"
+                                    "Entri sudah tersimpan, tetapi lampiran belum terunggah. Coba tambahkan kembali file-nya. ${e.message.orEmpty()}"
                                 } else {
                                     e.message ?: "Momen belum berhasil disimpan."
                                 }

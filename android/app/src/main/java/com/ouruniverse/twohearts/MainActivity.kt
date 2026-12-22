@@ -75,6 +75,7 @@ private fun OurUniverseApp() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var openedGame by remember { mutableStateOf<Game?>(null) }
     var openedCalendar by remember { mutableStateOf(false) }
+    var openedMusic by remember { mutableStateOf(false) }
     var openedCollection by remember { mutableStateOf<String?>(null) }
     var openedCreateType by remember { mutableStateOf<String?>(null) }
     MaterialTheme(colorScheme = darkColorScheme(
@@ -85,7 +86,7 @@ private fun OurUniverseApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Ink,
             bottomBar = {
-                if (openedGame == null && !openedCalendar && openedCollection == null && openedCreateType == null) {
+                if (openedGame == null && !openedCalendar && !openedMusic && openedCollection == null && openedCreateType == null) {
                     NavigationBar(
                         containerColor = Color(0xF20D1221),
                         tonalElevation = 0.dp,
@@ -174,6 +175,8 @@ private fun OurUniverseApp() {
                             }
                             NativeCreateScreen(initialType = openedCreateType!!)
                         }
+                    } else if (openedMusic) {
+                        NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
                     } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +196,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true })
                         Tab.Create -> NativeCreateScreen()
                         Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()
