@@ -396,14 +396,14 @@ private val nativeDailyQuestions = listOf(
     "Tulis satu kalimat tentang hari ini seperti judul film."
 )
 @Serializable
-private data class NativeDailyMessage(val id:String,val universe_id:String,val sender_id:String,val body:String?=null,val metadata:JsonObject=JsonObject(emptyMap()),val created_at:String="")
+private data class NativeDailyMessage(val id:String,val universe_id:String,val sender_id:String,val body:String?=null,val metadata:JsonObject?=null,val created_at:String="")
 private data class NativeDailyAnswer(val text:String)
 private data class NativeDailyDay(val question:String,val answers:Map<String,NativeDailyAnswer>)
 private object NativeDailyRepository {
     fun today()=LocalDate.now(ZoneId.of("Asia/Jakarta"))
     fun question(date:LocalDate)=nativeDailyQuestions[Math.floorMod(date.toEpochDay().toInt(),nativeDailyQuestions.size)]
     suspend fun load(space:String)=DeyandaryBackend.client.from("couple_messages").select { filter { eq("universe_id",space) } }
-        .decodeList<NativeDailyMessage>().filter { it.metadata["feature"]?.toString()?.trim('"')=="qotd" && it.metadata["type"]?.toString()?.trim('"')=="answer" }
+        .decodeList<NativeDailyMessage>().filter { it.metadata?.get("feature")?.toString()?.trim('"')=="qotd" && it.metadata?.get("type")?.toString()?.trim('"')=="answer" }
         .sortedWith(compareBy<NativeDailyMessage>{it.created_at}.thenBy{it.id})
     suspend fun send(space:String,me:String,partner:String,date:LocalDate,q:String,a:String) {
         val meta=buildJsonObject { put("feature","qotd");put("type","answer");put("date",date.toString());put("question",q);put("answer",a) }
@@ -415,12 +415,13 @@ private object NativeDailyRepository {
     fun buildDays(rows:List<NativeDailyMessage>):Map<LocalDate,NativeDailyDay> {
         val out=linkedMapOf<LocalDate,NativeDailyDay>()
         rows.forEach { row ->
-            val date=runCatching { LocalDate.parse(row.metadata["date"]?.toString()?.trim('"')) }.getOrNull() ?: return@forEach
-            val answer=row.metadata["answer"]?.toString()?.trim('"')?.trim().orEmpty()
+            val meta=row.metadata ?: return@forEach
+            val date=runCatching { LocalDate.parse(meta["date"]?.toString()?.trim('"')) }.getOrNull() ?: return@forEach
+            val answer=meta["answer"]?.toString()?.trim('"')?.trim().orEmpty()
             if(answer.isBlank()||answer.length>500)return@forEach
             val old=out[date];val answers=old?.answers?.toMutableMap()?:linkedMapOf()
             if(row.sender_id !in answers)answers[row.sender_id]=NativeDailyAnswer(answer)
-            val q=old?.question?.takeIf{it.isNotBlank()}?:row.metadata["question"]?.toString()?.trim('"')?.takeIf{it.isNotBlank()}?:question(date)
+            val q=old?.question?.takeIf{it.isNotBlank()}?:meta["question"]?.toString()?.trim('"')?.takeIf{it.isNotBlank()}?:question(date)
             out[date]=NativeDailyDay(q,answers)
         }
         return out
