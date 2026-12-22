@@ -134,7 +134,6 @@ private fun OurUniverseApp() {
                             "roulette" -> NativeCosmicRouletteScreen { openedGame = null }
                             else -> GameLanding(game) { openedGame = null }
                         }
-                    }
                     } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
