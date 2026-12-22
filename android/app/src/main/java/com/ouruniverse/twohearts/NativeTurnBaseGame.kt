@@ -167,7 +167,7 @@ private fun tbReplay(rows: List<TurnBaseMessage>): TurnBaseState {
         val currentFx = (s.effects[row.sender_id] ?: emptyMap()).toMutableMap()
         if (currentFx["skip"] == true) {
             currentFx["skip"] = false
-            s = s.copy(seq = s.seq + 1, effects = s.effects + (row.sender_id to currentFx),
+            s = s.copy(seq = s.seq + 1, turn = other, effects = s.effects + (row.sender_id to currentFx),
                 lastAction = "⏳ Giliran dilewati karena Solar Flare.")
             return@forEach
         }
