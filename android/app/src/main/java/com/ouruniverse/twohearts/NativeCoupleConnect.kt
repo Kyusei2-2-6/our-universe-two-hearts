@@ -1,5 +1,10 @@
 package com.ouruniverse.twohearts
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,17 +29,22 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 @Serializable
 private data class NativeCoupleMessage(
@@ -47,6 +60,8 @@ private data class NativeCoupleMessage(
 )
 
 private object NativeCoupleConnectRepository {
+    private const val BUCKET = "universe-files"
+
     suspend fun messages(universeId: String): List<NativeCoupleMessage> =
         DeyandaryBackend.client.from("couple_messages").select {
             filter {
@@ -58,7 +73,7 @@ private object NativeCoupleConnectRepository {
 
     suspend fun send(
         universeId: String, senderId: String, recipientId: String,
-        kind: String, body: String?
+        kind: String, body: String?, metadata: JsonObject? = null
     ) {
         DeyandaryBackend.client.from("couple_messages").insert(buildJsonObject {
             put("universe_id", universeId)
@@ -66,7 +81,31 @@ private object NativeCoupleConnectRepository {
             put("recipient_id", recipientId)
             put("kind", kind)
             if (body == null) put("body", kotlinx.serialization.json.JsonNull) else put("body", body)
+            if (metadata != null) put("metadata", metadata)
         })
+    }
+
+    suspend fun uploadChatPhoto(universeId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray): String {
+        require(bytes.isNotEmpty()) { "Foto tidak dapat dibaca." }
+        require(bytes.size <= 12 * 1024 * 1024) { "Ukuran foto maksimal 12 MB." }
+        require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Format foto harus JPG, PNG, atau WebP." }
+        val extension = when (mimeType) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "-").takeLast(60).ifBlank { "foto.$extension" }
+        val path = "$universeId/profiles/$userId/chat/${UUID.randomUUID()}-$safeName"
+        DeyandaryBackend.client.storage.from(BUCKET).upload(path, bytes) {
+            upsert = false
+            contentType = ContentType.parse(mimeType)
+        }
+        return path
+    }
+
+    suspend fun downloadChatPhoto(path: String): Bitmap? {
+        val bytes = DeyandaryBackend.client.storage.from(BUCKET).downloadAuthenticated(path)
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
     suspend fun markRead(universeId: String, recipientId: String, unreadIds: List<String>) {
@@ -87,6 +126,7 @@ private object NativeCoupleConnectRepository {
 @Composable
 internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var universeId by remember { mutableStateOf<String?>(null) }
     var myId by remember { mutableStateOf<String?>(null) }
     var partnerId by remember { mutableStateOf<String?>(null) }
@@ -96,6 +136,46 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var signalBusy by remember { mutableStateOf(false) }
+    var photoBusy by remember { mutableStateOf(false) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val uid = myId
+                val space = universeId
+                val partner = partnerId
+                if (uid == null || space == null || partner == null) return@launch
+                photoBusy = true
+                sending = true
+                try {
+                    val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+                    require(mime in setOf("image/jpeg", "image/png", "image/webp")) { "Pilih foto JPG, PNG, atau WebP." }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Foto tidak dapat dibuka.")
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "foto" } ?: "foto"
+                    val storedPath = NativeCoupleConnectRepository.uploadChatPhoto(space, uid, name, mime, bytes)
+                    val metadata = buildJsonObject {
+                        put("attachment", buildJsonObject {
+                            put("type", "image")
+                            put("path", storedPath)
+                            put("mime", mime)
+                            put("size", bytes.size)
+                        })
+                    }
+                    NativeCoupleConnectRepository.send(space, uid, partner, "text", "📷 Foto", metadata)
+                    messages = NativeCoupleConnectRepository.messages(space)
+                    NativeCoupleConnectRepository.markRead(
+                        space, uid,
+                        messages.filter { it.recipient_id == uid && it.read_at == null }.map { it.id }
+                    )
+                } catch (e: Exception) {
+                    error = e.message ?: "Foto belum berhasil dikirim."
+                } finally {
+                    photoBusy = false
+                    sending = false
+                }
+            }
+        }
+    }
 
     suspend fun refresh() {
         try {
@@ -195,6 +275,9 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                         "miss_you" -> "🌙  Bilang kangen"
                         else -> null
                     }
+                    val attachment = message.metadata?.get("attachment")?.jsonObject
+                    val attachmentType = attachment?.get("type")?.jsonPrimitive?.content
+                    val attachmentPath = attachment?.get("path")?.jsonPrimitive?.content
                     Column(
                         Modifier.fillMaxWidth(),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start
@@ -208,11 +291,38 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                             ),
                             modifier = Modifier.widthIn(max = 300.dp)
                         ) {
-                            Text(
-                                signal ?: message.body.orEmpty(),
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                color = Color.White, fontSize = 13.sp, lineHeight = 19.sp
-                            )
+                            if (attachmentType == "image" && !attachmentPath.isNullOrBlank() && attachmentPath.startsWith("$universeId/")) {
+                                var photo by remember(message.id) { mutableStateOf<Bitmap?>(null) }
+                                var failed by remember(message.id) { mutableStateOf(false) }
+                                LaunchedEffect(attachmentPath) {
+                                    try {
+                                        photo = NativeCoupleConnectRepository.downloadChatPhoto(attachmentPath)
+                                        if (photo == null) failed = true
+                                    } catch (_: Exception) {
+                                        failed = true
+                                    }
+                                }
+                                if (photo != null) {
+                                    Image(
+                                        bitmap = photo!!.asImageBitmap(),
+                                        contentDescription = "Foto dari chat",
+                                        modifier = Modifier.widthIn(max = 260.dp).heightIn(max = 220.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(
+                                        if (failed) "Foto tidak dapat dimuat" else "Memuat foto…",
+                                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        color = Muted, fontSize = 12.sp
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    signal ?: message.body.orEmpty(),
+                                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    color = Color.White, fontSize = 13.sp, lineHeight = 19.sp
+                                )
+                            }
                         }
                         val time = runCatching {
                             Instant.parse(message.created_at).atZone(ZoneId.systemDefault())
@@ -246,6 +356,11 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) { Text(icon) }
             }
+            OutlinedButton(
+                onClick = { photoPicker.launch("image/*") },
+                enabled = !sending && !photoBusy && partnerId != null,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 10.dp)
+            ) { Text("📷") }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 2000) draft = it },
