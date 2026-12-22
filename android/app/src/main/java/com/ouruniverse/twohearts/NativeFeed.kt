@@ -108,6 +108,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var expandedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedGalleryEntryId by remember { mutableStateOf<String?>(null) }
     var commentDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busyEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
@@ -182,7 +183,57 @@ internal fun NativeFeedSection(entryType: String? = null) {
                     Text("Momen yang kalian buat akan muncul di sini.", color = Muted, fontSize = 11.sp)
                 }
             }
-            else -> visibleEntries.forEach { entry ->
+            else -> {
+                if (entryType == "gallery") {
+                    val selectedGalleryEntry = visibleEntries.firstOrNull { it.id == selectedGalleryEntryId }
+                    if (selectedGalleryEntry != null) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Panel)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("FOTO DIPILIH", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    TextButton(onClick = { selectedGalleryEntryId = null }) { Text("Tutup", color = Muted, fontSize = 10.sp) }
+                                }
+                                Text(selectedGalleryEntry.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                attachments.filter { it.entry_id == selectedGalleryEntry.id && it.kind == "image" }.forEach { attachment ->
+                                    NativeAttachmentImage(attachment.file_path)
+                                }
+                                selectedGalleryEntry.body?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                                }
+                            }
+                        }
+                    }
+                    visibleEntries.chunked(3).forEach { rowEntries ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowEntries.forEach { entry ->
+                                val preview = attachments.firstOrNull { it.entry_id == entry.id && it.kind == "image" }
+                                Card(
+                                    modifier = Modifier.weight(1f).height(146.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Panel),
+                                    onClick = { selectedGalleryEntryId = entry.id }
+                                ) {
+                                    Column(Modifier.fillMaxSize()) {
+                                        if (preview != null) {
+                                            NativeAttachmentImage(preview.file_path, Modifier.fillMaxWidth().height(105.dp))
+                                        } else {
+                                            Box(Modifier.fillMaxWidth().height(105.dp).background(Panel2), contentAlignment = Alignment.Center) {
+                                                Text("♡", color = Violet, fontSize = 25.sp)
+                                            }
+                                        }
+                                        Text(entry.title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                            repeat(3 - rowEntries.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                } else {
+                    visibleEntries.forEach { entry ->
                 val entryComments = comments.filter { it.entry_id == entry.id }
                 val entryReactions = reactions.filter { it.entry_id == entry.id }
                 val myHeart = entryReactions.firstOrNull { it.user_id == currentUserId && it.emoji == "❤️" }
@@ -297,6 +348,8 @@ internal fun NativeFeedSection(entryType: String? = null) {
                         }
                     }
                 }
+                    }
+                }
             }
         }
     }
@@ -304,7 +357,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
 
 
 @Composable
-private fun NativeAttachmentImage(path: String) {
+private fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier) {
     var image by remember(path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
 
@@ -323,7 +376,7 @@ private fun NativeAttachmentImage(path: String) {
         image != null -> Image(
             bitmap = image!!,
             contentDescription = "Foto kenangan",
-            modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+            modifier = modifier.fillMaxWidth().heightIn(max = 340.dp),
             contentScale = ContentScale.Crop
         )
         failed -> Text("Foto tidak dapat dimuat saat ini.", color = Muted, fontSize = 10.sp)
