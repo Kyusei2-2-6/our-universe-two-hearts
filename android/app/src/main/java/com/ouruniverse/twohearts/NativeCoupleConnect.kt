@@ -67,14 +67,16 @@ private object NativeCoupleConnectRepository {
         })
     }
 
-    suspend fun markRead(universeId: String, recipientId: String) {
-        DeyandaryBackend.client.from("couple_messages").update(
-            buildJsonObject { put("read_at", Instant.now().toString()) }
-        ) {
-            filter {
-                eq("universe_id", universeId)
-                eq("recipient_id", recipientId)
-                `is`("read_at", "null")
+    suspend fun markRead(universeId: String, recipientId: String, unreadIds: List<String>) {
+        unreadIds.forEach { messageId ->
+            DeyandaryBackend.client.from("couple_messages").update(
+                buildJsonObject { put("read_at", Instant.now().toString()) }
+            ) {
+                filter {
+                    eq("id", messageId)
+                    eq("universe_id", universeId)
+                    eq("recipient_id", recipientId)
+                }
             }
         }
     }
@@ -105,7 +107,7 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
             partnerId = other
             universeId = shared.first.id
             messages = NativeCoupleConnectRepository.messages(shared.first.id)
-            NativeCoupleConnectRepository.markRead(shared.first.id, uid)
+            NativeCoupleConnectRepository.markRead(shared.first.id, uid, messages.filter { it.recipient_id == uid && it.read_at == null }.map { it.id })
             error = null
         } catch (e: Exception) {
             error = e.message ?: "Couple Connect belum dapat dimuat."
@@ -133,7 +135,7 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                 }.collect {
                     try {
                         messages = NativeCoupleConnectRepository.messages(id)
-                        myId?.let { NativeCoupleConnectRepository.markRead(id, it) }
+                        myId?.let { NativeCoupleConnectRepository.markRead(id, it, messages.filter { message -> message.recipient_id == it && message.read_at == null }.map { message -> message.id }) }
                     } catch (_: Exception) { }
                 }
             }
