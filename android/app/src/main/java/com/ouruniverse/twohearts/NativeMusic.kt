@@ -38,7 +38,7 @@ import java.util.UUID
 import java.io.File
 
 @Serializable
-private data class NativeMusicEntry(
+internal data class NativeMusicEntry(
     val id: String,
     val title: String,
     val body: String? = null,
@@ -48,7 +48,7 @@ private data class NativeMusicEntry(
 )
 
 @Serializable
-private data class NativeMusicAttachment(
+internal data class NativeMusicAttachment(
     val id: String,
     val entry_id: String,
     val kind: String,
