@@ -133,7 +133,7 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
         if (own["skip"] == true) {
             own["skip"] = false
             effects[row.sender_id] = own
-            s = s.copy(seq = s.seq + 1, effects = effects.mapValues { it.value.toMap() },
+            s = s.copy(seq = s.seq + 1, turn = other, effects = effects.mapValues { it.value.toMap() },
                 lastAction = "⏳ Giliran dilewati karena Time Freeze.")
             return@forEach
         }
