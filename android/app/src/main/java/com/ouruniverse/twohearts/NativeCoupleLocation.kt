@@ -123,6 +123,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
     var lastSentAt by remember { mutableLongStateOf(0L) }
     var lastSentLocation by remember { mutableStateOf<Location?>(null) }
     var pendingLiveStart by remember { mutableStateOf(false) }
+    var pendingSingleStart by remember { mutableStateOf(false) }
 
     fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -309,7 +310,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         }
 
         LocationPersonCard("Lokasimu", mine, sharing || mine?.sharing == true, ::openMap)
-        LocationPersonCard("Lokasi pasangan", partner, partner?.sharing == true, ::openMap)
+        LocationPersonCard("Lokasi pasangan", partner, partner?.sharing == true && isLocationFresh(partner.recorded_at), ::openMap)
 
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Violet)
         error?.let { Text(it, color = Rose, fontSize = 10.sp, lineHeight = 15.sp) }
@@ -407,7 +408,7 @@ private fun distanceBetween(a: NativeLiveLocation, b: NativeLiveLocation): Doubl
 private fun formatLocationDistance(meters: Double): String =
     if (meters < 1_000) "${meters.toInt()} m" else String.format(Locale.getDefault(), "%.2f km", meters / 1_000)
 
-private fun relativeLocationTime(value: String): String = runCatching {
+private fun isLocationFresh(value: String): Boolean = runCatching {\n    System.currentTimeMillis() - Instant.parse(value).toEpochMilli() < 120_000\n}.getOrDefault(false)\n\nprivate fun relativeLocationTime(value: String): String = runCatching {
     val minutes = ((System.currentTimeMillis() - Instant.parse(value).toEpochMilli()) / 60_000).coerceAtLeast(0)
     when {
         minutes < 1 -> "baru saja"
