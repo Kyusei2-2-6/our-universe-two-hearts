@@ -93,7 +93,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         while (isActive) {
             refreshLinks()
-            delay(20_000)
+            delay(120_000)
         }
     }
 
@@ -144,7 +144,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
                     },
                     fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                 )
-                lastUpdated?.let { Text("Terakhir diperiksa $it · refresh otomatis 20 detik", color = Muted, fontSize = 9.sp) }
+                lastUpdated?.let { Text("Terakhir diperiksa $it · refresh otomatis 2 menit", color = Muted, fontSize = 9.sp) }
             }
         }
 
