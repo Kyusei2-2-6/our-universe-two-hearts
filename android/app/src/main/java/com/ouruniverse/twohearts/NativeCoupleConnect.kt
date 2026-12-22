@@ -74,7 +74,7 @@ private object NativeCoupleConnectRepository {
             filter {
                 eq("universe_id", universeId)
                 eq("recipient_id", recipientId)
-                isNull("read_at")
+                is("read_at", "null")
             }
         }
     }
