@@ -63,7 +63,7 @@ internal object NativeUniverseRepository {
 }
 
 @Composable
-internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit) {
+internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableStateOf<List<NativeUniverseMember>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -228,7 +228,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
         when {
             feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
             feature.title == "Timeline" -> onTimeline()
-            feature.title == "Time Capsules" -> onTimeCapsules()
+            feature.title == "Time Capsules" -> onTimeCapsules()\n            feature.title == "Sky Tonight" -> onSkyTonight()
             feature.calendar -> onCalendar()
             feature.title == "Memories" -> onCollection("memory")
             feature.title == "Gallery" -> onCollection("gallery")
