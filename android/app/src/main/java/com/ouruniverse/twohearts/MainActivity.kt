@@ -176,7 +176,7 @@ private fun OurUniverseApp() {
                             NativeCreateScreen(initialType = openedCreateType!!)
                         }
                     } else if (openedMusic) {
-                        NativeMusicScreen(onBack = { openedMusic = false })
+                        NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
                     } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
