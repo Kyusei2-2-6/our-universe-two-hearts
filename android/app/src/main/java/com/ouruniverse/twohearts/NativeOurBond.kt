@@ -28,11 +28,6 @@ private data class NativeRelationshipProfile(
     val started_on: String? = null,
     val first_met_on: String? = null,
     val anniversary_title: String = "Hari Kita",
-    val connection_title: String = "Terhubung Sejak",
-    val connected_on: String? = null,
-    val first_chat_on: String? = null,
-    val first_date_on: String? = null,
-    val relationship_story: String = "",
     val updated_by: String
 )
 
@@ -48,11 +43,6 @@ private object NativeOurBondRepository {
             put("started_on", profile.started_on?.let(::JsonPrimitive) ?: JsonNull)
             put("first_met_on", profile.first_met_on?.let(::JsonPrimitive) ?: JsonNull)
             put("anniversary_title", profile.anniversary_title)
-            put("connection_title", profile.connection_title)
-            put("connected_on", profile.connected_on?.let(::JsonPrimitive) ?: JsonNull)
-            put("first_chat_on", profile.first_chat_on?.let(::JsonPrimitive) ?: JsonNull)
-            put("first_date_on", profile.first_date_on?.let(::JsonPrimitive) ?: JsonNull)
-            put("relationship_story", profile.relationship_story)
             put("updated_by", profile.updated_by)
         }
         if (exists) {
@@ -70,13 +60,9 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
     var universeId by remember { mutableStateOf<String?>(null) }
     var userId by remember { mutableStateOf<String?>(null) }
     var profileExists by remember { mutableStateOf(false) }
-    var connectionTitle by remember { mutableStateOf("Terhubung Sejak") }
     var connectedOn by remember { mutableStateOf("") }
     var firstMetOn by remember { mutableStateOf("") }
-    var firstChatOn by remember { mutableStateOf("") }
-    var firstDateOn by remember { mutableStateOf("") }
     var anniversaryTitle by remember { mutableStateOf("Hari Kita") }
-    var story by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -95,13 +81,9 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
             universeId = space
             val saved = NativeOurBondRepository.profile(space)
             profileExists = saved != null
-            connectionTitle = saved?.connection_title ?: "Terhubung Sejak"
-            connectedOn = saved?.connected_on ?: saved?.started_on ?: ""
+            connectedOn = saved?.started_on ?: ""
             firstMetOn = saved?.first_met_on ?: ""
-            firstChatOn = saved?.first_chat_on ?: ""
-            firstDateOn = saved?.first_date_on ?: ""
             anniversaryTitle = saved?.anniversary_title ?: "Hari Kita"
-            story = saved?.relationship_story ?: ""
         } catch (e: Exception) {
             errorMessage = e.message ?: "Our Bond belum dapat dimuat."
         } finally {
@@ -151,19 +133,8 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                         Text("MILESTONES", color = Violet, fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
-                        MilestoneLine("Pertama berkomunikasi", firstChatOn)
                         MilestoneLine("Pertama bertemu", firstMetOn)
-                        MilestoneLine("Kencan pertama", firstDateOn)
-                        MilestoneLine(connectionTitle, connectedOn)
-                    }
-                }
-
-                if (story.isNotBlank()) {
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("CERITA KALIAN", color = Violet, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                            Text(story, color = Color.White, fontSize = 12.sp, lineHeight = 19.sp)
-                        }
+                        MilestoneLine("Terhubung sejak", connectedOn)
                     }
                 }
 
@@ -174,23 +145,13 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
                 if (editing) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("TANGGAL & CERITA", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                            BondField(connectionTitle, { connectionTitle = it }, "Nama tanggal utama")
+                            Text("TANGGAL PERJALANAN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                             BondField(connectedOn, { connectedOn = it }, "Tanggal mulai (YYYY-MM-DD)")
-                            BondField(firstChatOn, { firstChatOn = it }, "Pertama berkomunikasi")
-                            BondField(firstMetOn, { firstMetOn = it }, "Pertama bertemu")
-                            BondField(firstDateOn, { firstDateOn = it }, "Kencan pertama")
+                            BondField(firstMetOn, { firstMetOn = it }, "Pertama bertemu (YYYY-MM-DD)")
                             BondField(anniversaryTitle, { anniversaryTitle = it }, "Nama hari jadi")
-                            OutlinedTextField(
-                                value = story, onValueChange = { if (it.length <= 2400) story = it },
-                                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
-                                label = { Text("Cerita hubungan kalian") },
-                                shape = RoundedCornerShape(13.dp),
-                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Violet, unfocusedBorderColor = Line, cursorColor = Violet)
-                            )
-                            Text("Gunakan format tanggal YYYY-MM-DD. Tanggal pertama bertemu sebaiknya tidak setelah tanggal mulai.", color = Muted, fontSize = 10.sp)
+                            Text("Data disimpan ke profil hubungan bersama. Gunakan format YYYY-MM-DD.", color = Muted, fontSize = 10.sp)
                             Button(
-                                enabled = !saving && connectionTitle.isNotBlank() && anniversaryTitle.isNotBlank() && validBondDates(connectedOn, firstMetOn, firstChatOn, firstDateOn),
+                                enabled = !saving && anniversaryTitle.isNotBlank() && validBondDates(connectedOn, firstMetOn),
                                 onClick = {
                                     scope.launch {
                                         saving = true
@@ -205,11 +166,6 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
                                                 started_on = parsedStart,
                                                 first_met_on = firstMetOn.takeIf { it.isNotBlank() },
                                                 anniversary_title = anniversaryTitle.trim(),
-                                                connection_title = connectionTitle.trim(),
-                                                connected_on = parsedStart,
-                                                first_chat_on = firstChatOn.takeIf { it.isNotBlank() },
-                                                first_date_on = firstDateOn.takeIf { it.isNotBlank() },
-                                                relationship_story = story.trim(),
                                                 updated_by = uid
                                             )
                                             NativeOurBondRepository.save(profile, profileExists)
