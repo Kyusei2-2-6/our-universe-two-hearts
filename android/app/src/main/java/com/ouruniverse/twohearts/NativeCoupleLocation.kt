@@ -37,6 +37,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -205,6 +206,17 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
             } else {
                 busy = true
                 info = "Mengambil posisi perangkat satu kali…"
+            }
+            if (!live) {
+                scope.launch {
+                    delay(25_000)
+                    if (listener === nextListener) {
+                        runCatching { locationManager.removeUpdates(nextListener) }
+                        listener = null
+                        busy = false
+                        error = "GPS belum memberi lokasi. Coba lagi di area dengan sinyal lebih baik."
+                    }
+                }
             }
         } catch (e: SecurityException) {
             error = "Izin lokasi belum tersedia. Periksa izin aplikasi."
