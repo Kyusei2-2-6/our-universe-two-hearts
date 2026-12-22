@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -46,7 +47,6 @@ internal fun NativeCreateScreen() {
     var mood by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
     var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
-    var expanded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -74,14 +74,29 @@ internal fun NativeCreateScreen() {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text("JENIS MOMEN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Box {
-                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
-                        Text(entryTypes.first { it.first == type }.second, color = Color.White)
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        entryTypes.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.second) }, onClick = { type = option.first; expanded = false })
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    entryTypes.forEach { option ->
+                        val selected = type == option.first
+                        FilterChip(
+                            selected = selected,
+                            onClick = { type = option.first },
+                            label = { Text(option.second, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF403653),
+                                selectedLabelColor = Violet,
+                                containerColor = Panel2,
+                                labelColor = Muted
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = Line,
+                                selectedBorderColor = Violet.copy(alpha = .65f)
+                            )
+                        )
                     }
                 }
                 CreateField(title, { title = it }, "Judul momen", singleLine = true)
