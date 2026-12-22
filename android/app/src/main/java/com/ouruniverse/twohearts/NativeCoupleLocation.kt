@@ -9,7 +9,8 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
-import androidx.activity.compose.BackHandler\nimport androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -130,13 +131,27 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    suspend fun pauseRemoteSharing() {\n        val space = universeId\n        val uid = myId\n        if (space != null && uid != null) NativeCoupleLocationRepository.pause(space, uid)\n    }\n\n    fun stopDeviceUpdates() {
+    suspend fun pauseRemoteSharing() {
+        val space = universeId
+        val uid = myId
+        if (space != null && uid != null) NativeCoupleLocationRepository.pause(space, uid)
+    }
+
+    fun stopDeviceUpdates() {
         listener?.let { runCatching { locationManager.removeUpdates(it) } }
         listener = null
         sharing = false
     }
 
-    fun leaveLocationScreen() {\n        stopDeviceUpdates()\n        scope.launch {\n            runCatching { pauseRemoteSharing() }\n            onBack()\n        }\n    }\n\n
+    fun leaveLocationScreen() {
+        stopDeviceUpdates()
+        scope.launch {
+            runCatching { pauseRemoteSharing() }
+            onBack()
+        }
+    }
+
+
     suspend fun refreshLocations() {
         val id = universeId ?: return
         try {
@@ -191,6 +206,7 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
                 if (!live) {
                     runCatching { locationManager.removeUpdates(this) }
                     if (listener === this) listener = null
+                    busy = false
                 }
             }
             @Deprecated("Deprecated by Android")
@@ -233,8 +249,10 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
     ) { result ->
         val granted = result.values.any { it }
         if (granted && pendingLiveStart) beginLocationUpdates(true)
+        else if (granted && pendingSingleStart) beginLocationUpdates(false)
         else if (!granted) error = "Izin lokasi ditolak. Kamu tetap bisa melihat lokasi terakhir yang pernah dibagikan."
         pendingLiveStart = false
+        pendingSingleStart = false
     }
 
     LaunchedEffect(Unit) {
@@ -284,7 +302,9 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
         }
     }
 
-    BackHandler { leaveLocationScreen() }\n\n    val mine = locations.firstOrNull { it.user_id == myId }
+    BackHandler { leaveLocationScreen() }
+
+    val mine = locations.firstOrNull { it.user_id == myId }
     val partner = locations.firstOrNull { it.user_id == partnerId }
     val distance = if (mine != null && partner != null) distanceBetween(mine, partner) else null
 
@@ -348,7 +368,10 @@ internal fun NativeCoupleLocationScreen(onBack: () -> Unit) {
             OutlinedButton(
                 onClick = {
                     if (hasLocationPermission()) beginLocationUpdates(false)
-                    else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    else {
+                        pendingSingleStart = true
+                        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    }
                 },
                 modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp), enabled = !busy
             ) { Text("Perbarui sekali", color = Violet, fontSize = 10.sp) }
@@ -421,7 +444,11 @@ private fun distanceBetween(a: NativeLiveLocation, b: NativeLiveLocation): Doubl
 private fun formatLocationDistance(meters: Double): String =
     if (meters < 1_000) "${meters.toInt()} m" else String.format(Locale.getDefault(), "%.2f km", meters / 1_000)
 
-private fun isLocationFresh(value: String): Boolean = runCatching {\n    System.currentTimeMillis() - Instant.parse(value).toEpochMilli() < 120_000\n}.getOrDefault(false)\n\nprivate fun relativeLocationTime(value: String): String = runCatching {
+private fun isLocationFresh(value: String): Boolean = runCatching {
+    System.currentTimeMillis() - Instant.parse(value).toEpochMilli() < 120_000
+}.getOrDefault(false)
+
+private fun relativeLocationTime(value: String): String = runCatching {
     val minutes = ((System.currentTimeMillis() - Instant.parse(value).toEpochMilli()) / 60_000).coerceAtLeast(0)
     when {
         minutes < 1 -> "baru saja"
