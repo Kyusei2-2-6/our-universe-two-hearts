@@ -2,6 +2,11 @@ package com.ouruniverse.twohearts
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -114,6 +119,20 @@ private object NativeCoupleConnectRepository {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
+    suspend fun uploadChatAudio(universeId: String, userId: String, bytes: ByteArray): String {
+        require(bytes.isNotEmpty()) { "Rekaman suara kosong." }
+        require(bytes.size <= 12 * 1024 * 1024) { "Ukuran pesan suara maksimal 12 MB." }
+        val path = universeId + "/profiles/" + userId + "/chat/" + UUID.randomUUID() + "-voice.m4a"
+        DeyandaryBackend.client.storage.from(BUCKET).upload(path, bytes) {
+            upsert = false
+            contentType = ContentType.parse("audio/mp4")
+        }
+        return path
+    }
+
+    suspend fun downloadChatAudio(path: String): ByteArray =
+        DeyandaryBackend.client.storage.from(BUCKET).downloadAuthenticated(path)
+
     suspend fun markRead(universeId: String, recipientId: String, unreadIds: List<String>) {
         unreadIds.forEach { messageId ->
             DeyandaryBackend.client.from("couple_messages").update(
@@ -147,6 +166,14 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
     var typingStopJob by remember { mutableStateOf<Job?>(null) }
     var lastTypingSent by remember { mutableLongStateOf(0L) }
     var photoBusy by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var requestRecording by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var recordingStartedAt by remember { mutableLongStateOf(0L) }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestRecording = true else error = "Izin mikrofon diperlukan untuk merekam pesan suara."
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -184,6 +211,88 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                     sending = false
                 }
             }
+        }
+    }
+
+    fun finishRecording() {
+        val activeRecorder = recorder ?: return
+        val file = recordingFile
+        val duration = (System.currentTimeMillis() - recordingStartedAt).coerceAtLeast(0L)
+        recording = false
+        recorder = null
+        recordingFile = null
+        try { activeRecorder.stop() } catch (_: Exception) { }
+        try { activeRecorder.release() } catch (_: Exception) { }
+        if (file == null || duration < 800L || !file.exists() || file.length() == 0L) {
+            file?.delete()
+            error = "Rekaman terlalu singkat atau kosong."
+            return
+        }
+        scope.launch {
+            val uid = myId
+            val space = universeId
+            val partner = partnerId
+            sending = true
+            try {
+                val bytes = file.readBytes()
+                val safeSpace = space ?: error("Universe tidak ditemukan.")
+                val safeUid = uid ?: error("Sesi akun tidak ditemukan.")
+                val safePartner = partner ?: error("Pasangan belum bergabung.")
+                val storedPath = NativeCoupleConnectRepository.uploadChatAudio(safeSpace, safeUid, bytes)
+                val metadata = buildJsonObject {
+                    put("attachment", buildJsonObject {
+                        put("type", "audio")
+                        put("path", storedPath)
+                        put("mime", "audio/mp4")
+                        put("size", bytes.size)
+                        put("duration_ms", duration)
+                    })
+                }
+                NativeCoupleConnectRepository.send(safeSpace, safeUid, safePartner, "text", "🎤 Pesan suara", metadata)
+                messages = NativeCoupleConnectRepository.messages(safeSpace)
+            } catch (e: Exception) {
+                error = e.message ?: "Pesan suara belum berhasil dikirim."
+            } finally {
+                file.delete()
+                sending = false
+            }
+        }
+    }
+
+    LaunchedEffect(requestRecording) {
+        if (!requestRecording) return@LaunchedEffect
+        requestRecording = false
+        try {
+            val file = File(context.cacheDir, "deyandary-voice-" + System.currentTimeMillis() + ".m4a")
+            val next = MediaRecorder()
+            next.setAudioSource(MediaRecorder.AudioSource.MIC)
+            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            next.setAudioEncodingBitRate(64_000)
+            next.setAudioSamplingRate(44_100)
+            next.setMaxDuration(180_000)
+            next.setOutputFile(file.absolutePath)
+            next.prepare()
+            next.start()
+            recorder = next
+            recordingFile = file
+            recordingStartedAt = System.currentTimeMillis()
+            recording = true
+            error = null
+        } catch (e: Exception) {
+            recorder?.runCatching { release() }
+            recorder = null
+            recordingFile?.delete()
+            recordingFile = null
+            recording = false
+            error = e.message ?: "Mikrofon tidak dapat digunakan."
+        }
+    }
+
+    LaunchedEffect(recording) {
+        if (recording) {
+            delay(180_000)
+            finishRecording()
         }
     }
 
@@ -308,6 +417,7 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                     val attachment = message.metadata?.get("attachment")?.jsonObject
                     val attachmentType = attachment?.get("type")?.jsonPrimitive?.content
                     val attachmentPath = attachment?.get("path")?.jsonPrimitive?.content
+                    val attachmentDuration = attachment?.get("duration_ms")?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                     Column(
                         Modifier.fillMaxWidth(),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start
@@ -346,6 +456,8 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                                         color = Muted, fontSize = 12.sp
                                     )
                                 }
+                            } else if (attachmentType == "audio" && !attachmentPath.isNullOrBlank() && attachmentPath.startsWith("$universeId/")) {
+                                NativeVoiceMessageBubble(attachmentPath, attachmentDuration)
                             } else {
                                 Text(
                                     signal ?: message.body.orEmpty(),
@@ -392,6 +504,15 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                 enabled = !sending && !photoBusy && partnerId != null,
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 10.dp)
             ) { Text("📷") }
+            OutlinedButton(
+                onClick = {
+                    if (recording) finishRecording()
+                    else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) requestRecording = true
+                    else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                enabled = !sending && partnerId != null,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 10.dp)
+            ) { Text(if (recording) "■" else "🎙") }
             OutlinedTextField(
                 value = draft,
                 onValueChange = {
@@ -439,6 +560,55 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Ink),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp)
             ) { Text("➤") }
+        }
+    }
+}
+
+
+@Composable
+private fun NativeVoiceMessageBubble(path: String, durationMs: Long) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var playing by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { player?.release() }; player = null }
+    }
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(enabled = !loading, onClick = {
+            if (playing) {
+                player?.pause()
+                playing = false
+            } else if (player != null) {
+                player?.start()
+                playing = true
+            } else {
+                loading = true
+                scope.launch {
+                    var temp: File? = null
+                    try {
+                        val bytes = NativeCoupleConnectRepository.downloadChatAudio(path)
+                        temp = File(context.cacheDir, "deyandary-playback-" + UUID.randomUUID() + ".m4a")
+                        temp.writeBytes(bytes)
+                        val next = MediaPlayer()
+                        player = next
+                        next.setDataSource(temp.absolutePath)
+                        next.setOnPreparedListener { it.start(); playing = true; loading = false }
+                        next.setOnCompletionListener { playing = false; runCatching { it.release() }; player = null; temp?.delete() }
+                        next.setOnErrorListener { mp, _, _ -> playing = false; loading = false; runCatching { mp.release() }; player = null; temp?.delete(); true }
+                        next.prepareAsync()
+                    } catch (_: Exception) {
+                        loading = false
+                        temp?.delete()
+                    }
+                }
+            }
+        }) { Text(if (loading) "…" else if (playing) "Ⅱ" else "▶", color = Violet) }
+        Column(Modifier.widthIn(min = 100.dp)) {
+            Text("Pesan suara", color = Color.White, fontSize = 12.sp)
+            val seconds = (durationMs / 1000).coerceAtLeast(0)
+            Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", color = Muted, fontSize = 10.sp)
         }
     }
 }
