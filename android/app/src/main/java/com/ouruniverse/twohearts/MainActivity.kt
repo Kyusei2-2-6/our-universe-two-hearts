@@ -76,6 +76,7 @@ private fun OurUniverseApp() {
     var openedGame by remember { mutableStateOf<Game?>(null) }
     var openedCalendar by remember { mutableStateOf(false) }
     var openedTimeline by remember { mutableStateOf(false) }
+    var openedTimeCapsules by remember { mutableStateOf(false) }
     var openedMusic by remember { mutableStateOf(false) }
     var openedDailyQuestion by remember { mutableStateOf(false) }
     var openedSecretRoom by remember { mutableStateOf(false) }
@@ -93,7 +94,7 @@ private fun OurUniverseApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Ink,
             bottomBar = {
-                if (openedGame == null && !openedCalendar && !openedTimeline && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedPhoneLink && !openedLocation && openedCollection == null && openedCreateType == null) {
+                if (openedGame == null && !openedCalendar && !openedTimeline && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedPhoneLink && !openedLocation && !openedTimeCapsules && openedCollection == null && openedCreateType == null) {
                     NavigationBar(
                         containerColor = Color(0xF20D1221),
                         tonalElevation = 0.dp,
@@ -182,6 +183,8 @@ private fun OurUniverseApp() {
                             }
                             NativeCreateScreen(initialType = openedCreateType!!)
                         }
+                    } else if (openedTimeCapsules) {
+                        NativeTimeCapsulesScreen(onBack = { openedTimeCapsules = false })
                     } else if (openedDailyQuestion) {
                         NativeDailyQuestionScreen(onBack = { openedDailyQuestion = false })
                     } else if (openedSecretRoom) {
@@ -217,7 +220,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true }, onTimeCapsules = { openedTimeCapsules = true })
                         Tab.Create -> NativeCreateScreen()
                         Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()
