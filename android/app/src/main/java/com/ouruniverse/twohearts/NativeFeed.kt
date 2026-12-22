@@ -111,6 +111,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
     var error by remember { mutableStateOf<String?>(null) }
     var expandedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedGalleryEntryId by remember { mutableStateOf<String?>(null) }
+    var galleryPageSize by remember { mutableIntStateOf(18) }
     var commentDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busyEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
@@ -122,8 +123,10 @@ internal fun NativeFeedSection(entryType: String? = null) {
             currentUserId = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
                 ?.session?.user?.id ?: error("Sesi akun tidak ditemukan.")
             entries = NativeFeedRepository.recentEntries()
-            comments = NativeFeedRepository.comments()
-            reactions = NativeFeedRepository.reactions()
+            if (entryType != "gallery") {
+                comments = NativeFeedRepository.comments()
+                reactions = NativeFeedRepository.reactions()
+            }
             attachments = NativeAttachmentsRepository.forFeed()
         } catch (e: Exception) {
             error = e.message ?: "Kenangan belum dapat dimuat."
@@ -147,8 +150,10 @@ internal fun NativeFeedSection(entryType: String? = null) {
                         // comment, reaction, or attachment. RLS still scopes all reads.
                         try {
                             entries = NativeFeedRepository.recentEntries()
-                            comments = NativeFeedRepository.comments()
-                            reactions = NativeFeedRepository.reactions()
+                            if (entryType != "gallery") {
+                                comments = NativeFeedRepository.comments()
+                                reactions = NativeFeedRepository.reactions()
+                            }
                             attachments = NativeAttachmentsRepository.forFeed()
                             error = null
                         } catch (e: Exception) {
@@ -165,6 +170,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
     }
 
     val visibleEntries = entries.filter { entryType == null || it.type == entryType }
+    val galleryEntries = visibleEntries.take(galleryPageSize)
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text(if (entryType == "gallery") "FOTO & GALERI" else if (entryType == "memory") "KENANGAN KALIAN" else "MOMEN TERBARU", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         when {
@@ -209,7 +215,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
                             }
                         }
                     }
-                    visibleEntries.chunked(3).forEach { rowEntries ->
+                    galleryEntries.chunked(3).forEach { rowEntries ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowEntries.forEach { entry ->
                                 val preview = attachments.firstOrNull { it.entry_id == entry.id && it.kind == "image" }
@@ -221,7 +227,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
                                 ) {
                                     Column(Modifier.fillMaxSize()) {
                                         if (preview != null) {
-                                            NativeAttachmentImage(preview.file_path, Modifier.fillMaxWidth().height(105.dp))
+                                            NativeAttachmentImage(preview.file_path, Modifier.fillMaxWidth().height(105.dp), thumbnail = true)
                                         } else {
                                             Box(Modifier.fillMaxWidth().height(105.dp).background(Panel2), contentAlignment = Alignment.Center) {
                                                 Text("♡", color = Violet, fontSize = 25.sp)
@@ -233,6 +239,12 @@ internal fun NativeFeedSection(entryType: String? = null) {
                             }
                             repeat(3 - rowEntries.size) { Spacer(Modifier.weight(1f)) }
                         }
+                    }
+                    if (galleryEntries.size < visibleEntries.size) {
+                        TextButton(
+                            onClick = { galleryPageSize += 18 },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Muat 18 foto berikutnya", color = Violet, fontSize = 11.sp) }
                     }
                 } else {
                     visibleEntries.forEach { entry ->
@@ -359,14 +371,18 @@ internal fun NativeFeedSection(entryType: String? = null) {
 
 
 @Composable
-private fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier) {
+private fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
     var image by remember(path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
 
     LaunchedEffect(path) {
         try {
             val bytes = NativeAttachmentsRepository.downloadImage(path)
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val options = BitmapFactory.Options().apply {
+                // Grid previews use reduced bitmaps instead of decoding full originals.
+                inSampleSize = if (thumbnail) 4 else 1
+            }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             image = bitmap?.asImageBitmap()
             failed = bitmap == null
         } catch (_: Exception) {
