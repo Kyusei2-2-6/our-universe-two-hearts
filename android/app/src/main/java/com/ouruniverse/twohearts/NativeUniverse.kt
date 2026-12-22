@@ -224,9 +224,9 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
                             feature.calendar -> onCalendar()
                             feature.title == "Memories" -> onCollection("memory")
                             feature.title == "Gallery" -> onCollection("gallery")
-                            feature.title == "Letters" -> onCreateType("letter")
-                            feature.title == "Notes" -> onCreateType("note")
-                            feature.title == "Wishes" -> onCreateType("wish")
+                            feature.title == "Letters" -> onCollection("letter")
+                            feature.title == "Notes" -> onCollection("note")
+                            feature.title == "Wishes" -> onCollection("wish")
                             else -> selected = feature
                         }
                     }) {

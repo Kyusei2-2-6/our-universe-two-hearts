@@ -140,7 +140,29 @@ private fun OurUniverseApp() {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { openedCollection = null }) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
-                                Text(if (openedCollection == "gallery") "Gallery" else "Memories", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    when (openedCollection) {
+                                        "gallery" -> "Gallery"
+                                        "letter" -> "Letters"
+                                        "note" -> "Notes"
+                                        "wish" -> "Wishes"
+                                        else -> "Memories"
+                                    },
+                                    color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Button(
+                                onClick = { openedCreateType = openedCollection },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
+                            ) {
+                                Text(when (openedCollection) {
+                                    "letter" -> "Tulis surat"
+                                    "note" -> "Tambah catatan"
+                                    "wish" -> "Tambah harapan"
+                                    "gallery" -> "Tambah foto"
+                                    else -> "Tambah kenangan"
+                                })
                             }
                             NativeFeedSection(entryType = openedCollection)
                         }
