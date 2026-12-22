@@ -22,6 +22,7 @@ import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -159,10 +160,20 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    suspend fun refresh() {
-        val id = universeId ?: return
-        state = nativeReplaySnakes(NativeSnakesRepository.load(id))
-        error = null
+    val refreshMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    suspend fun refresh(expectedGameId: String? = null) = refreshMutex.withLock {
+        val id = universeId ?: return@withLock
+        val attempts = if (expectedGameId == null) 1 else 6
+        repeat(attempts) { attempt ->
+            val loaded = nativeReplaySnakes(NativeSnakesRepository.load(id))
+            if (expectedGameId == null || loaded.gameId == expectedGameId) {
+                state = loaded
+                error = null
+                return@withLock
+            }
+            if (attempt < attempts - 1) delay(250)
+        }
+        error = "Room tersimpan, tetapi belum terbaca. Sedang mencoba sinkronisasi; tarik ulang beberapa saat lagi."
     }
 
     LaunchedEffect(Unit) {
@@ -201,7 +212,7 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                     put("seq", state.seq)
                     put("action", action)
                 }
-                NativeSnakesRepository.send(uid, sender, recipient, metadata, body); refresh()
+                NativeSnakesRepository.send(uid, sender, recipient, metadata, body); refresh(if (action["type"]?.jsonPrimitive?.contentOrNull == "start") metadata["gameId"]?.jsonPrimitive?.contentOrNull else null)
             } catch (e: Exception) { error = e.message ?: "Aksi belum terkirim." }
             finally { busy = false }
         }

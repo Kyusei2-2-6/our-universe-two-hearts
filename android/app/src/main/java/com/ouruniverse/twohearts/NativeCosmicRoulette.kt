@@ -22,6 +22,7 @@ import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.util.UUID
@@ -198,7 +199,21 @@ internal fun NativeCosmicRouletteScreen(onBack:()->Unit){
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     val scope= rememberCoroutineScope()
-    suspend fun refresh(){val id=universeId?:return;state=rouletteReplay(NativeRouletteRepository.load(id));error=null}
+    val refreshMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    suspend fun refresh(expectedGameId: String? = null) = refreshMutex.withLock {
+        val id = universeId ?: return@withLock
+        val attempts = if (expectedGameId == null) 1 else 6
+        repeat(attempts) { attempt ->
+            val loaded = rouletteReplay(NativeRouletteRepository.load(id))
+            if (expectedGameId == null || loaded.gameId == expectedGameId) {
+                state = loaded
+                error = null
+                return@withLock
+            }
+            if (attempt < attempts - 1) delay(250)
+        }
+        error = "Room tersimpan, tetapi belum terbaca. Sedang mencoba sinkronisasi; tarik ulang beberapa saat lagi."
+    }
     LaunchedEffect(Unit){
         try{val ctx=NativeRouletteRepository.context();universeId=ctx.first;myId=ctx.second;partnerId=ctx.third;refresh()}
         catch(e:Exception){error=e.message?:"Game belum dapat disiapkan."}
@@ -223,7 +238,7 @@ internal fun NativeCosmicRouletteScreen(onBack:()->Unit){
                     put("game","arcade");put("type","event");put("gameId",newGameId?:state.gameId.orEmpty())
                     put("seq",if(newGameId!=null)0 else state.seq);put("action",action)
                 }
-                NativeRouletteRepository.send(uid,sender,recipient,metadata,body);refresh()
+                NativeRouletteRepository.send(uid,sender,recipient,metadata,body);refresh(newGameId)
             }catch(e:Exception){error=e.message?:"Aksi belum terkirim."}
             finally{busy=false;selectedChance=null;selectedCapsule=null}
         }
