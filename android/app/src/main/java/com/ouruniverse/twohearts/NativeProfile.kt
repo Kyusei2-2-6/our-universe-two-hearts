@@ -22,6 +22,9 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 internal data class NativeProfile(
@@ -49,6 +52,35 @@ internal object NativeProfileRepository {
             .decodeList<NativeProfile>()
         return visibleProfiles.firstOrNull { it.id == userId }
             ?: error("Data profil akun ini belum tersedia di database.")
+    }
+
+    suspend fun updateMyProfile(
+        displayName: String,
+        bio: String,
+        nickname: String,
+        birthDate: String,
+        hometown: String,
+        loveLanguage: String,
+        favoriteThings: String,
+        personalQuote: String
+    ) {
+        val authenticated = DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated
+        val userId = authenticated?.session?.user?.id
+            ?: error("Sesi akun tidak ditemukan. Silakan masuk kembali.")
+        if (displayName.isBlank()) error("Nama tampilan tidak boleh kosong.")
+        val values = buildJsonObject {
+            put("display_name", displayName.trim())
+            put("bio", bio.trim())
+            put("nickname", nickname.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+            put("birth_date", birthDate.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+            put("hometown", hometown.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+            put("love_language", loveLanguage.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+            put("favorite_things", favoriteThings.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+            put("personal_quote", personalQuote.trim().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+        }
+        DeyandaryBackend.client.from("profiles").update(values) {
+            filter { eq("id", userId) }
+        }
     }
 }
 
@@ -229,24 +261,7 @@ internal fun NativeProfileCard() {
                     Spacer(Modifier.width(10.dp))
                     Text("Mengambil profil dari database...", color = Muted, fontSize = 12.sp)
                 }
-                profile != null -> {
-                    Text(profile!!.display_name, color = Color.White, fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold)
-                    if (profile!!.nickname?.isNotBlank() == true)
-                        ProfileLine("Nama panggilan", profile!!.nickname!!)
-                    ProfileLine("Email", profile!!.email)
-                    if (profile!!.bio.isNotBlank()) ProfileLine("Tentang", profile!!.bio)
-                    if (!profile!!.birth_date.isNullOrBlank())
-                        ProfileLine("Tanggal lahir", profile!!.birth_date!!)
-                    if (!profile!!.hometown.isNullOrBlank())
-                        ProfileLine("Asal", profile!!.hometown!!)
-                    if (!profile!!.love_language.isNullOrBlank())
-                        ProfileLine("Love language", profile!!.love_language!!)
-                    if (!profile!!.favorite_things.isNullOrBlank())
-                        ProfileLine("Hal favorit", profile!!.favorite_things!!)
-                    if (!profile!!.personal_quote.isNullOrBlank())
-                        ProfileLine("Kutipan pribadi", profile!!.personal_quote!!)
-                }
+                profile != null -> NativeProfileDetails(profile!!, onSaved = { loadProfile() })
                 else -> {
                     Text(errorMessage ?: "Profil belum tersedia.", color = Rose, fontSize = 12.sp)
                     OutlinedButton(onClick = { loadProfile() }) { Text("Coba lagi") }
@@ -254,6 +269,99 @@ internal fun NativeProfileCard() {
             }
         }
     }
+}
+ 
+@Composable
+private fun NativeProfileDetails(profile: NativeProfile, onSaved: () -> Unit) {
+    var editing by remember(profile.id) { mutableStateOf(false) }
+    var displayName by remember(profile.id) { mutableStateOf(profile.display_name) }
+    var bio by remember(profile.id) { mutableStateOf(profile.bio) }
+    var nickname by remember(profile.id) { mutableStateOf(profile.nickname.orEmpty()) }
+    var birthDate by remember(profile.id) { mutableStateOf(profile.birth_date.orEmpty()) }
+    var hometown by remember(profile.id) { mutableStateOf(profile.hometown.orEmpty()) }
+    var loveLanguage by remember(profile.id) { mutableStateOf(profile.love_language.orEmpty()) }
+    var favoriteThings by remember(profile.id) { mutableStateOf(profile.favorite_things.orEmpty()) }
+    var personalQuote by remember(profile.id) { mutableStateOf(profile.personal_quote.orEmpty()) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    if (!editing) {
+        Text(profile.display_name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (!profile.nickname.isNullOrBlank()) ProfileLine("Nama panggilan", profile.nickname)
+        ProfileLine("Email", profile.email)
+        if (profile.bio.isNotBlank()) ProfileLine("Tentang", profile.bio)
+        if (!profile.birth_date.isNullOrBlank()) ProfileLine("Tanggal lahir", profile.birth_date)
+        if (!profile.hometown.isNullOrBlank()) ProfileLine("Asal", profile.hometown)
+        if (!profile.love_language.isNullOrBlank()) ProfileLine("Love language", profile.love_language)
+        if (!profile.favorite_things.isNullOrBlank()) ProfileLine("Hal favorit", profile.favorite_things)
+        if (!profile.personal_quote.isNullOrBlank()) ProfileLine("Kutipan pribadi", profile.personal_quote)
+        OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("Edit profil")
+        }
+    } else {
+        Text("Ubah identitasmu", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        ProfileEditField("Nama tampilan *", displayName) { displayName = it }
+        ProfileEditField("Nama panggilan", nickname) { nickname = it }
+        ProfileEditField("Bio", bio, minLines = 2) { bio = it }
+        ProfileEditField("Tanggal lahir (YYYY-MM-DD)", birthDate) { birthDate = it }
+        ProfileEditField("Asal / kota", hometown) { hometown = it }
+        ProfileEditField("Love language", loveLanguage) { loveLanguage = it }
+        ProfileEditField("Hal favorit", favoriteThings, minLines = 2) { favoriteThings = it }
+        ProfileEditField("Kutipan pribadi", personalQuote, minLines = 2) { personalQuote = it }
+        Text("Email akun: ${profile.email}", color = Muted, fontSize = 11.sp)
+        if (saveError != null) Text(saveError!!, color = Rose, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            OutlinedButton(onClick = { editing = false }, enabled = !saving, modifier = Modifier.weight(1f)) {
+                Text("Batal")
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        saveError = null
+                        try {
+                            NativeProfileRepository.updateMyProfile(
+                                displayName, bio, nickname, birthDate, hometown,
+                                loveLanguage, favoriteThings, personalQuote
+                            )
+                            editing = false
+                            onSaved()
+                        } catch (error: Exception) {
+                            saveError = error.message ?: "Profil gagal disimpan."
+                        } finally {
+                            saving = false
+                        }
+                    }
+                },
+                enabled = !saving && displayName.isNotBlank(),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text("Simpan")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileEditField(
+    label: String,
+    value: String,
+    minLines: Int = 1,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = minLines,
+        maxLines = if (minLines > 1) 4 else 1,
+        singleLine = minLines == 1
+    )
 }
 
 @Composable
