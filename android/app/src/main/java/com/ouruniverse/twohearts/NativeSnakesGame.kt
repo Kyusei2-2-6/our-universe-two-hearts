@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -59,8 +60,12 @@ private object NativeSnakesRepository {
     }
 
     suspend fun load(universeId: String): List<NativeGameMessage> =
-        DeyandaryBackend.client.from("couple_messages").select().decodeList<NativeGameMessage>()
-            .filter { it.universe_id == universeId && it.metadata["game"]?.jsonPrimitive?.contentOrNull == "arcade" }
+        DeyandaryBackend.client.from("couple_messages").select {
+            filter { eq("universe_id", universeId) }
+            order("created_at", Order.DESCENDING)
+            limit(500)
+        }.decodeList<NativeGameMessage>()
+            .filter { it.metadata["game"]?.jsonPrimitive?.contentOrNull == "arcade" }
             .sortedWith(compareBy<NativeGameMessage> { it.created_at }.thenBy { it.id })
 
     suspend fun send(universeId: String, senderId: String, recipientId: String, metadata: JsonObject, body: String) {
