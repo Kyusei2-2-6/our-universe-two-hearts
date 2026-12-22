@@ -178,7 +178,7 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 
 
 @Composable
-private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit) {
+private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     data class Room(val title: String, val subtitle: String, val features: List<Feature>)
 
