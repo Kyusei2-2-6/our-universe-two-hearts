@@ -229,7 +229,8 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
                             feature.title == "Wishes" -> onCollection("wish")
                             feature.title == "Music" -> onMusic()
                             feature.title == "Daily Question" -> onDailyQuestion()
-                            feature.title == "Secret Room" -> onSecretRoom()\n                            feature.title == "Couple Connect" -> onCoupleConnect()
+                            feature.title == "Secret Room" -> onSecretRoom()
+                            feature.title == "Couple Connect" -> onCoupleConnect()
                             else -> selected = feature
                         }
                     }) {
