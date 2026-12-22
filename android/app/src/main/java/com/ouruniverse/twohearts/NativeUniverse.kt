@@ -181,8 +181,8 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     val features = listOf(
-        Feature("Memories", "📸", "Momen dan kenangan bersama", true),
-        Feature("Gallery", "🖼️", "Kumpulan foto kalian", true),
+        Feature("Memories", "📸", "Momen dan kenangan bersama"),
+        Feature("Gallery", "🖼️", "Kumpulan foto kalian"),
         Feature("Letters", "💌", "Surat untuk satu sama lain"),
         Feature("Notes", "📝", "Catatan pribadi bersama"),
         Feature("Wishes", "✨", "Harapan dan rencana kalian"),
