@@ -74,7 +74,7 @@ internal val games = listOf(
 private fun OurUniverseApp() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var openedGame by remember { mutableStateOf<Game?>(null) }
-    var openedCalendar by remember { mutableStateOf(false) }
+    var openedCalendar by remember { mutableStateOf(false) }\n    var openedTimeline by remember { mutableStateOf(false) }
     var openedMusic by remember { mutableStateOf(false) }
     var openedDailyQuestion by remember { mutableStateOf(false) }
     var openedSecretRoom by remember { mutableStateOf(false) }
@@ -92,7 +92,7 @@ private fun OurUniverseApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Ink,
             bottomBar = {
-                if (openedGame == null && !openedCalendar && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedPhoneLink && !openedLocation && openedCollection == null && openedCreateType == null) {
+                if (openedGame == null && !openedCalendar && !openedTimeline && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedPhoneLink && !openedLocation && openedCollection == null && openedCreateType == null) {
                     NavigationBar(
                         containerColor = Color(0xF20D1221),
                         tonalElevation = 0.dp,
@@ -195,7 +195,7 @@ private fun OurUniverseApp() {
                         NativeCoupleLocationScreen(onBack = { openedLocation = false })
                     } else if (openedMusic) {
                         NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
-                    } else if (openedCalendar) {
+                    } else if (openedTimeline) {\n                        NativeLoveTimelineScreen(onBack = { openedTimeline = false })\n                    } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { openedCalendar = false }) {
@@ -214,7 +214,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true })
                         Tab.Create -> NativeCreateScreen()
                         Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()
