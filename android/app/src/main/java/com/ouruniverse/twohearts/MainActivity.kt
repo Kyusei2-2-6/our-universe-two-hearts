@@ -74,7 +74,8 @@ internal val games = listOf(
 private fun OurUniverseApp() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var openedGame by remember { mutableStateOf<Game?>(null) }
-    var openedCalendar by remember { mutableStateOf(false) }\n    var openedTimeline by remember { mutableStateOf(false) }
+    var openedCalendar by remember { mutableStateOf(false) }
+    var openedTimeline by remember { mutableStateOf(false) }
     var openedMusic by remember { mutableStateOf(false) }
     var openedDailyQuestion by remember { mutableStateOf(false) }
     var openedSecretRoom by remember { mutableStateOf(false) }
@@ -195,7 +196,9 @@ private fun OurUniverseApp() {
                         NativeCoupleLocationScreen(onBack = { openedLocation = false })
                     } else if (openedMusic) {
                         NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
-                    } else if (openedTimeline) {\n                        NativeLoveTimelineScreen(onBack = { openedTimeline = false })\n                    } else if (openedCalendar) {
+                    } else if (openedTimeline) {
+                        NativeLoveTimelineScreen(onBack = { openedTimeline = false })
+                    } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { openedCalendar = false }) {
