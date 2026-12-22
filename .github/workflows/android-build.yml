@@ -18,6 +18,7 @@ on:
       - feat/native-supabase-auth-foundation
       - feat/native-couple-connect-media
       - feat/native-couple-connect-voice-typing
+      - feat/native-our-bond-journey
   workflow_dispatch:
 
 permissions:
