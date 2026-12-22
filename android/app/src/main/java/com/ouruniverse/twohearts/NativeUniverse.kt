@@ -117,10 +117,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
                 }
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
-            NativeCalendarSection()
-            Text("Game Zone", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            games.forEach { game -> TextButton(onClick = { onGame(game) }) { Text("${game.emoji}  ${game.name}  →", color = game.accent) } }
-            UniverseFeatureCatalog()
+            UniverseFeatureCatalog(onGame = onGame)
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -181,49 +178,74 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 
 
 @Composable
-private fun UniverseFeatureCatalog() {
-    data class Feature(val group: String, val title: String, val detail: String, val status: String)
+private fun UniverseFeatureCatalog(onGame: (Game) -> Unit) {
+    data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     val features = listOf(
-        Feature("PERSONAL SPACE", "Planets", "Ruang tematik yang dapat dibuat dan diatur sesuai kebutuhan kalian.", "Belum dimigrasikan"),
-        Feature("MEMORIES & STORIES", "Kenangan dan Galeri", "Foto, momen, dan cerita bersama.", "Tersedia · Home dan Create"),
-        Feature("MEMORIES & STORIES", "Surat, Catatan, dan Harapan", "Simpan pesan dan hal yang ingin diwujudkan.", "Tersedia sebagian · Create"),
-        Feature("MEMORIES & STORIES", "Linimasa", "Urutan perjalanan dan tanggal penting.", "Sebagian · Kalender bersama"),
-        Feature("CONNECTION", "Daily Question", "Pertanyaan harian untuk saling mengenal.", "Belum dimigrasikan"),
-        Feature("CONNECTION", "Secret Room", "Ruang pesan dan kejutan privat.", "Belum dimigrasikan"),
-        Feature("CONNECTION", "Couple Connect", "Sinyal, pesan singkat, dan status.", "Belum dimigrasikan"),
-        Feature("CONNECTION", "Location & Map", "Lokasi dan tempat penting kalian.", "Belum dimigrasikan"),
-        Feature("CONNECTION", "Our Bond & Stats", "Perjalanan dan statistik hubungan.", "Belum dimigrasikan"),
-        Feature("DISCOVER", "Cosmic Scanner", "Pemindai dari versi web.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Music", "Koleksi musik bersama.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Sky Tonight", "Langit malam dan momen pengamatan.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Time Capsules", "Pesan untuk dibuka di masa depan.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Files", "Berkas yang disimpan di Universe.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Search", "Pencarian lintas isi Universe.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Memory Replay", "Putar kembali cerita kalian.", "Belum dimigrasikan"),
-        Feature("CREATION", "Studio", "Ruang kreasi dan pengelolaan konten Universe.", "Belum dimigrasikan"),
-        Feature("APP", "Settings", "Preferensi akun dan pengaturan Universe.", "Sebagian · Profile"),
-        Feature("APP", "About Us", "Informasi dan cerita tentang Deyandary.", "Belum dimigrasikan")
+        Feature("Memories", "📸", "Momen dan kenangan bersama", true),
+        Feature("Gallery", "🖼️", "Kumpulan foto kalian", true),
+        Feature("Letters", "💌", "Surat untuk satu sama lain"),
+        Feature("Notes", "📝", "Catatan pribadi bersama"),
+        Feature("Wishes", "✨", "Harapan dan rencana kalian"),
+        Feature("Music", "🎧", "Soundtrack Universe"),
+        Feature("Timeline", "🗓️", "Perjalanan hubungan", true, calendar = true),
+        Feature("Calendar", "📅", "Agenda dan tanggal penting", true, calendar = true),
+        Feature("Planets", "🪐", "Ruang tematik kalian"),
+        Feature("Turn Base", "🌌", "Strategi kartu berdua", true, "turnbase"),
+        Feature("Bomb Roulette", "💣", "Uji keberuntungan", true, "roulette"),
+        Feature("Snakes & Ladders", "🐍", "Balapan menuju garis akhir", true, "snakes"),
+        Feature("Daily Question", "❔", "Pertanyaan harian"),
+        Feature("Secret Room", "🔐", "Ruang rahasia berdua"),
+        Feature("Couple Connect", "💞", "Sinyal dan pesan singkat"),
+        Feature("Location", "📍", "Tempat penting kalian"),
+        Feature("Our Bond", "💗", "Statistik perjalanan kalian"),
+        Feature("Cosmic Scanner", "🔭", "Jelajahi semesta"),
+        Feature("Sky Tonight", "🌙", "Langit malam"),
+        Feature("Time Capsules", "⏳", "Pesan untuk masa depan"),
+        Feature("Files", "📁", "Berkas Universe"),
+        Feature("Search", "🔎", "Cari isi Universe"),
+        Feature("Memory Replay", "🎞️", "Putar ulang kenangan"),
+        Feature("Studio", "🎨", "Ruang kreasi"),
+        Feature("Settings", "⚙️", "Pengaturan ruang"),
+        Feature("About Us", "🤍", "Tentang Deyandary")
     )
-    var expanded by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("JELAJAHI UNIVERSE", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
-        Text("Ruang dan fitur kalian", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Daftar ini mencakup ruang yang ada di versi web. Fitur bertanda belum dimigrasikan belum bisa dibuka di aplikasi native.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-        val shown = if (expanded) features else features.filter { it.status.startsWith("Tersedia") || it.status.startsWith("Sebagian") }
-        shown.groupBy { it.group }.forEach { (group, items) ->
-            Text(group, color = Violet, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            items.forEach { feature ->
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                    Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(feature.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(feature.detail, color = Muted, fontSize = 10.sp)
-                        Text(feature.status, color = if (feature.status.startsWith("Belum")) Rose else Aqua, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+    var selected by remember { mutableStateOf<Feature?>(null) }
+    var showCalendar by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("YOUR UNIVERSE APPS", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+            Text("Ruang kalian", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Pilih ruang untuk membukanya. Seperti layar aplikasi di ponsel kalian.", color = Muted, fontSize = 11.sp)
+        }
+        features.chunked(3).forEach { rowFeatures ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowFeatures.forEach { feature ->
+                    Card(modifier = Modifier.weight(1f).height(112.dp), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = Panel), onClick = {
+                        when {
+                            feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
+                            feature.calendar -> showCalendar = !showCalendar
+                            else -> selected = feature
+                        }
+                    }) {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Box(Modifier.size(43.dp).background(Panel2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text(feature.emoji, fontSize = 24.sp) }
+                            Spacer(Modifier.height(7.dp))
+                            Text(feature.title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (!feature.available) Text("Segera hadir", color = Muted, fontSize = 8.sp)
+                        }
                     }
                 }
+                repeat(3 - rowFeatures.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (expanded) "Tampilkan lebih sedikit" else "Lihat semua ruang web", color = Violet)
+        if (showCalendar) {
+            TextButton(onClick = { showCalendar = false }, modifier = Modifier.align(Alignment.End)) { Text("Tutup kalender", color = Violet) }
+            NativeCalendarSection()
         }
+    }
+    selected?.let { feature ->
+        AlertDialog(onDismissRequest = { selected = null }, containerColor = Panel2,
+            title = { Text(feature.title, color = Color.White) },
+            text = { Text("Ruang ini sudah masuk dalam peta Universe, tetapi halaman native-nya belum selesai dimigrasikan. Tombol ini tidak akan diarahkan ke halaman kosong atau berpura-pura fiturnya sudah aktif.", color = Muted) },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Mengerti", color = Violet) } })
     }
 }
