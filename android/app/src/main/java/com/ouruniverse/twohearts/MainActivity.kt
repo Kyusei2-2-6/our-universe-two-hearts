@@ -204,6 +204,8 @@ private fun OurUniverseApp() {
                         NativePhoneLinkScreen(onBack = { openedPhoneLink = false })
                     } else if (openedLocation) {
                         NativeCoupleLocationScreen(onBack = { openedLocation = false })
+                    } else if (openedSkyTonight) {
+                        NativeSkyTonightScreen(onBack = { openedSkyTonight = false })
                     } else if (openedMusic) {
                         NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
                     } else if (openedTimeline) {
