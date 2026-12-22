@@ -63,7 +63,7 @@ internal object NativeUniverseRepository {
 }
 
 @Composable
-internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit) {
+internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableStateOf<List<NativeUniverseMember>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -117,7 +117,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit
                 }
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
-            UniverseFeatureCatalog(onGame = onGame, onCalendar = onCalendar, onCollection = onCollection, onCreateType = onCreateType, onMusic = onMusic, onDailyQuestion = onDailyQuestion, onSecretRoom = onSecretRoom, onCoupleConnect = onCoupleConnect, onOurBond = onOurBond)
+            UniverseFeatureCatalog(onGame = onGame, onCalendar = onCalendar, onCollection = onCollection, onCreateType = onCreateType, onMusic = onMusic, onDailyQuestion = onDailyQuestion, onSecretRoom = onSecretRoom, onCoupleConnect = onCoupleConnect, onOurBond = onOurBond, onPhoneLink = onPhoneLink)
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -178,7 +178,7 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 
 
 @Composable
-private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit) {
+private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     val features = listOf(
         Feature("Memories", "📸", "Momen dan kenangan bersama"),
@@ -198,6 +198,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
         Feature("Couple Connect", "💞", "Sinyal dan pesan singkat"),
         Feature("Location", "📍", "Tempat penting kalian"),
         Feature("Our Bond", "💗", "Statistik perjalanan kalian", true),
+        Feature("Phone Link", "📱", "Pusat koneksi dua HP", true),
         Feature("Cosmic Scanner", "🔭", "Jelajahi semesta"),
         Feature("Sky Tonight", "🌙", "Langit malam"),
         Feature("Time Capsules", "⏳", "Pesan untuk masa depan"),
@@ -232,6 +233,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
                             feature.title == "Secret Room" -> onSecretRoom()
                             feature.title == "Couple Connect" -> onCoupleConnect()
                             feature.title == "Our Bond" -> onOurBond()
+                            feature.title == "Phone Link" -> onPhoneLink()
                             else -> selected = feature
                         }
                     }) {

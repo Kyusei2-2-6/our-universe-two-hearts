@@ -19,6 +19,7 @@ on:
       - feat/native-couple-connect-media
       - feat/native-couple-connect-voice-typing
       - feat/native-our-bond-journey
+      - feat/native-phone-link-center
   workflow_dispatch:
 
 permissions:
