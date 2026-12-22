@@ -21,6 +21,7 @@ on:
       - feat/native-our-bond-journey
       - feat/native-phone-link-center
       - feat/native-couple-live-location-rebased
+      - feat/native-gallery-grid-layout-rebased
   workflow_dispatch:
 
 permissions:
