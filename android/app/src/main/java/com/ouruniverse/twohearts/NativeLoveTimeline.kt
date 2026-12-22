@@ -62,7 +62,7 @@ internal fun NativeLoveTimelineScreen(onBack:()->Unit) {
      Button(enabled=!saving&&title.isNotBlank()&&runCatching{LocalDateTime.parse(date)}.isSuccess,onClick={
       scope.launch{saving=true;error=null
        try{
-        val session=DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated ?: error("Silakan masuk kembali.")
+        val session=DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated ?: throw IllegalStateException("Silakan masuk kembali.")
         val uid=session.session.user.id; val universe=NativeUniverseRepository.currentUniverseId()
         val instant=LocalDateTime.parse(date).atZone(ZoneId.of("Asia/Jakarta")).toInstant().toString()
         DeyandaryBackend.client.from("love_timeline_moments").insert(buildJsonObject{
