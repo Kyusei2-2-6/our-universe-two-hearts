@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -65,6 +66,14 @@ private object NativeFeedRepository {
         return rows.sortedByDescending { it.event_date ?: it.created_at }
     }
 
+    suspend fun galleryPage(offset: Long, pageSize: Long): List<NativeFeedEntry> =
+        DeyandaryBackend.client.from("entries").select {
+            filter { eq("type", "gallery") }
+            order("created_at", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+            range(offset..(offset + pageSize - 1))
+        }.decodeList<NativeFeedEntry>()
+
     suspend fun comments(): List<NativeFeedComment> =
         DeyandaryBackend.client.from("comments").select().decodeList<NativeFeedComment>()
 
@@ -111,7 +120,8 @@ internal fun NativeFeedSection(entryType: String? = null) {
     var error by remember { mutableStateOf<String?>(null) }
     var expandedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedGalleryEntryId by remember { mutableStateOf<String?>(null) }
-    var galleryPageSize by remember { mutableIntStateOf(18) }
+    var galleryHasMore by remember { mutableStateOf(false) }
+    var loadingMoreGallery by remember { mutableStateOf(false) }
     var commentDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busyEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
@@ -122,7 +132,13 @@ internal fun NativeFeedSection(entryType: String? = null) {
         try {
             currentUserId = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
                 ?.session?.user?.id ?: error("Sesi akun tidak ditemukan.")
-            entries = NativeFeedRepository.recentEntries()
+            if (entryType == "gallery") {
+                val firstPage = NativeFeedRepository.galleryPage(offset = 0, pageSize = 18)
+                entries = firstPage
+                galleryHasMore = firstPage.size == 18
+            } else {
+                entries = NativeFeedRepository.recentEntries()
+            }
             if (entryType != "gallery") {
                 comments = NativeFeedRepository.comments()
                 reactions = NativeFeedRepository.reactions()
@@ -149,7 +165,14 @@ internal fun NativeFeedSection(entryType: String? = null) {
                         // Refresh the shared feed after any member changes a moment,
                         // comment, reaction, or attachment. RLS still scopes all reads.
                         try {
-                            entries = NativeFeedRepository.recentEntries()
+                            if (entryType == "gallery") {
+                                val firstPage = NativeFeedRepository.galleryPage(offset = 0, pageSize = 18)
+                                entries = firstPage
+                                galleryHasMore = firstPage.size == 18
+                                selectedGalleryEntryId = null
+                            } else {
+                                entries = NativeFeedRepository.recentEntries()
+                            }
                             if (entryType != "gallery") {
                                 comments = NativeFeedRepository.comments()
                                 reactions = NativeFeedRepository.reactions()
@@ -170,7 +193,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
     }
 
     val visibleEntries = entries.filter { entryType == null || it.type == entryType }
-    val galleryEntries = visibleEntries.take(galleryPageSize)
+    val galleryEntries = visibleEntries
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text(if (entryType == "gallery") "FOTO & GALERI" else if (entryType == "memory") "KENANGAN KALIAN" else "MOMEN TERBARU", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         when {
@@ -240,11 +263,34 @@ internal fun NativeFeedSection(entryType: String? = null) {
                             repeat(3 - rowEntries.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    if (galleryEntries.size < visibleEntries.size) {
+                    if (galleryHasMore) {
                         TextButton(
-                            onClick = { galleryPageSize += 18 },
+                            enabled = !loadingMoreGallery,
+                            onClick = {
+                                scope.launch {
+                                    loadingMoreGallery = true
+                                    try {
+                                        val nextPage = NativeFeedRepository.galleryPage(
+                                            offset = entries.size.toLong(),
+                                            pageSize = 18
+                                        )
+                                        entries = entries + nextPage
+                                        galleryHasMore = nextPage.size == 18
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Foto berikutnya belum dapat dimuat."
+                                    } finally {
+                                        loadingMoreGallery = false
+                                    }
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Muat 18 foto berikutnya", color = Violet, fontSize = 11.sp) }
+                        ) {
+                            Text(
+                                if (loadingMoreGallery) "Memuat foto..." else "Muat 18 foto berikutnya",
+                                color = Violet,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 } else {
                     visibleEntries.forEach { entry ->
