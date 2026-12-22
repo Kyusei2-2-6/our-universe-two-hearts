@@ -14,6 +14,7 @@ on:
       - native-feed-realtime
       - fix/profile-update-card-visible
       - feat/native-turnbase-game
+      - feat/native-cosmic-bomb-roulette
       - feat/native-supabase-auth-foundation
   workflow_dispatch:
 

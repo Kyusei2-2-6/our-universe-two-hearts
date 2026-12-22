@@ -130,6 +130,7 @@ private fun OurUniverseApp() {
                         when (game.id) {
                             "snakes" -> NativeSnakesGameScreen { openedGame = null }
                             "turnbase" -> NativeTurnBaseGameScreen { openedGame = null }
+                            "roulette" -> NativeCosmicRouletteScreen { openedGame = null }
                             else -> GameLanding(game) { openedGame = null }
                         }
                     }
