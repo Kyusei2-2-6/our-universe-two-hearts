@@ -16,6 +16,7 @@ on:
       - feat/native-turnbase-game
       - feat/native-cosmic-bomb-roulette
       - feat/native-supabase-auth-foundation
+      - feat/native-couple-connect-media
   workflow_dispatch:
 
 permissions:
