@@ -2,9 +2,12 @@ package com.ouruniverse.twohearts
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
@@ -17,52 +20,59 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Instant
 
-private const val PHONE_LINK_GIST = "https://api.github.com/gists/f8149046e1167774326cc43927b363c4"
-private const val LEGACY_PHONE_LINK = "https://kyusei2-2-6.github.io/web-phone-link/"
-
-private data class PhoneLinkSnapshot(
-    val infinix: String? = null,
-    val blackShark: String? = null
+@Serializable
+private data class PhoneLinkDevice(
+    val id: String,
+    val universe_id: String,
+    val user_id: String,
+    val device_key: String,
+    val device_name: String,
+    val endpoint_url: String,
+    val updated_at: String = ""
 )
 
 private object NativePhoneLinkRepository {
-    suspend fun load(): PhoneLinkSnapshot = withContext(Dispatchers.IO) {
-        val connection = (URL(PHONE_LINK_GIST).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("User-Agent", "Deyandary-Android")
-        }
-        try {
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-            val files = JSONObject(response).getJSONObject("files")
-            val content = files.getJSONObject("links.json").getString("content")
-            val links = JSONObject(content)
-            PhoneLinkSnapshot(
-                infinix = links.optString("infinix").validPhoneLink(),
-                blackShark = links.optString("blackshark").validPhoneLink()
-            )
-        } finally {
-            connection.disconnect()
-        }
-    }
+    suspend fun load(universeId: String): List<PhoneLinkDevice> =
+        DeyandaryBackend.client.from("phone_link_devices").select {
+            filter { eq("universe_id", universeId) }
+        }.decodeList<PhoneLinkDevice>()
 
-    private fun String?.validPhoneLink(): String? {
-        val value = this?.trim().orEmpty()
-        if (value.isBlank() || value == "null") return null
-        val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
-        return value.takeIf { uri.scheme == "https" || uri.scheme == "http" }
+    suspend fun publish(
+        universeId: String,
+        userId: String,
+        deviceKey: String,
+        deviceName: String,
+        endpoint: String
+    ) {
+        val normalized = endpoint.trim()
+        if (normalized.isNotEmpty()) {
+            val uri = Uri.parse(normalized)
+            require(uri.scheme == "https" && !uri.host.isNullOrBlank()) {
+                "Gunakan alamat HTTPS yang valid."
+            }
+        }
+        DeyandaryBackend.client.from("phone_link_devices").upsert(buildJsonObject {
+            put("universe_id", universeId)
+            put("user_id", userId)
+            put("device_key", deviceKey)
+            put("device_name", deviceName)
+            put("endpoint_url", normalized)
+            put("updated_at", Instant.now().toString())
+        })
     }
 }
 
@@ -70,157 +80,172 @@ private object NativePhoneLinkRepository {
 internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var snapshot by remember { mutableStateOf(PhoneLinkSnapshot()) }
+    val model = remember { android.os.Build.MODEL.orEmpty().ifBlank { "Android" } }
+    val manufacturer = remember { android.os.Build.MANUFACTURER.orEmpty() }
+    val deviceKey = remember {
+        val identity = "${manufacturer} ${model}".lowercase()
+        when {
+            identity.contains("infinix") -> "infinix"
+            identity.contains("black shark") || identity.contains("blackshark") -> "blackshark"
+            else -> "other"
+        }
+    }
+    val deviceName = remember { model }
+    var universeId by remember { mutableStateOf<String?>(null) }
+    var userId by remember { mutableStateOf<String?>(null) }
+    var devices by remember { mutableStateOf<List<PhoneLinkDevice>>(emptyList()) }
+    var endpointDraft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
-    var refreshing by remember { mutableStateOf(false) }
-    var lastUpdated by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    suspend fun refreshLinks() {
-        refreshing = true
+    suspend fun refresh() {
+        val space = universeId ?: return
         try {
-            snapshot = NativePhoneLinkRepository.load()
+            devices = NativePhoneLinkRepository.load(space)
+            endpointDraft = devices.firstOrNull { it.device_key == deviceKey }?.endpoint_url.orEmpty()
             errorMessage = null
-            lastUpdated = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-        } catch (error: Exception) {
-            errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "Cloud link belum dapat dibaca."
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Data Phone Link belum dapat dimuat."
         } finally {
             loading = false
-            refreshing = false
         }
     }
 
     LaunchedEffect(Unit) {
-        while (isActive) {
-            refreshLinks()
-            delay(120_000)
+        try {
+            val uid = (DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated)
+                ?.session?.user?.id ?: error("Sesi akun tidak ditemukan. Silakan masuk kembali.")
+            val shared = NativeUniverseRepository.getMyUniverse()
+                ?: error("Hubungkan akun ke Universe terlebih dahulu.")
+            userId = uid
+            universeId = shared.first.id
+            refresh()
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Phone Link belum dapat dibuka."
+            loading = false
         }
     }
 
-    fun openLink(value: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value)))
-        }.onFailure {
-            errorMessage = "Tidak ada aplikasi yang dapat membuka alamat koneksi ini."
+    LaunchedEffect(universeId) {
+        val space = universeId ?: return@LaunchedEffect
+        val client = DeyandaryBackend.client
+        val channel = client.channel("native-phone-link-$space")
+        try {
+            launch {
+                channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    table = "phone_link_devices"
+                }.collect { refresh() }
+            }
+            channel.subscribe(blockUntilSubscribed = true)
+            awaitCancellation()
+        } catch (_: Exception) {
+        } finally {
+            client.realtime.removeChannel(channel)
         }
     }
+
+    fun openEndpoint(value: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) }
+            .onFailure { errorMessage = "Tidak ada aplikasi yang dapat membuka alamat ini." }
+    }
+
+    BackHandler { onBack() }
 
     Column(
-        Modifier.fillMaxSize().background(Ink).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
             Column(Modifier.weight(1f)) {
                 Text("TWO DEVICES · ONE CLOUD", color = Violet, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
-                Text("Phone Link", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Phone Link", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { scope.launch { refreshLinks() } }, enabled = !refreshing) {
-                if (refreshing) CircularProgressIndicator(Modifier.size(18.dp), color = Violet, strokeWidth = 2.dp)
+            IconButton(onClick = { scope.launch { loading = true; refresh() } }, enabled = !loading) {
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Violet, strokeWidth = 2.dp)
                 else Icon(Icons.Rounded.Refresh, "Segarkan", tint = Violet)
             }
         }
 
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Panel2)) {
-            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("CLOUD LINK STATUS", color = Violet, fontSize = 9.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
-                Text("Pusat koneksi dua perangkat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Deyandary membaca alamat terbaru dari cloud yang sama dengan Phone Link versi web.",
-                    color = Muted, fontSize = 11.sp, lineHeight = 17.sp
-                )
-                Text(
-                    when {
-                        loading -> "Mengambil data cloud..."
-                        errorMessage != null -> "Pembaruan cloud belum berhasil"
-                        snapshot.infinix != null || snapshot.blackShark != null -> "Data cloud berhasil diperbarui"
-                        else -> "Belum ada perangkat yang mengirim alamat"
-                    },
-                    color = when {
-                        errorMessage != null -> Rose
-                        loading -> Muted
-                        snapshot.infinix != null || snapshot.blackShark != null -> Aqua
-                        else -> Rose
-                    },
-                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-                )
-                lastUpdated?.let { Text("Terakhir diperiksa $it · refresh otomatis 2 menit", color = Muted, fontSize = 9.sp) }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(21.dp), colors = CardDefaults.cardColors(containerColor = Panel2)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("NATIVE CLOUD LINK", color = Violet, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Text("Kelola alamat koneksi langsung dari Deyandary.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Data disimpan di Universe kalian dan diperbarui realtime ke perangkat lain. Tidak lagi membaca GitHub Gist atau membuka halaman Phone Link web.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
             }
         }
 
-        PhoneLinkDeviceCard(
-            name = "Infinix Note 8",
-            subtitle = "Perangkat Infinix",
-            link = snapshot.infinix,
-            loading = loading,
-            onOpen = { snapshot.infinix?.let(::openLink) }
-        )
-        PhoneLinkDeviceCard(
-            name = "Black Shark 1",
-            subtitle = "Perangkat Black Shark",
-            link = snapshot.blackShark,
-            loading = loading,
-            onOpen = { snapshot.blackShark?.let(::openLink) }
-        )
-
-        if (errorMessage != null) {
-            Text(errorMessage!!, color = Rose, fontSize = 10.sp, lineHeight = 15.sp)
-            TextButton(onClick = { scope.launch { refreshLinks() } }) { Text("Coba ambil ulang", color = Violet) }
-        }
-
-        Spacer(Modifier.weight(1f))
-        Text(
-            "Catatan: status ini menunjukkan alamat koneksi tersedia di cloud, bukan bukti bahwa HP tujuan sedang aktif. Koneksi aktual ditentukan oleh layanan tujuan.",
-            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-        )
-        OutlinedButton(
-            onClick = { openLink(LEGACY_PHONE_LINK) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
-        ) { Text("Buka Phone Link versi web", color = Violet) }
-    }
-}
-
-@Composable
-private fun PhoneLinkDeviceCard(
-    name: String,
-    subtitle: String,
-    link: String?,
-    loading: Boolean,
-    onOpen: () -> Unit
-) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(subtitle, color = Muted, fontSize = 10.sp)
-                }
-                Surface(
-                    color = when {
-                        loading -> Panel2
-                        link != null -> Color(0x243CBF9B)
-                        else -> Color(0x24EEA4D0)
-                    },
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        when { loading -> "Memeriksa"; link != null -> "Link tersedia"; else -> "Belum tersedia" },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        color = when { loading -> Muted; link != null -> Aqua; else -> Rose },
-                        fontSize = 9.sp, fontWeight = FontWeight.SemiBold
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PERANGKAT INI", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                Text(deviceName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("ID perangkat: $deviceKey", color = Muted, fontSize = 10.sp)
+                OutlinedTextField(
+                    value = endpointDraft,
+                    onValueChange = { endpointDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Alamat HTTPS perangkat") },
+                    placeholder = { Text("https://alamat-koneksi-perangkat") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Violet, unfocusedBorderColor = Line, cursorColor = Violet
                     )
+                )
+                Button(
+                    onClick = {
+                        val space = universeId ?: return@Button
+                        val uid = userId ?: return@Button
+                        scope.launch {
+                            saving = true
+                            errorMessage = null
+                            infoMessage = null
+                            try {
+                                NativePhoneLinkRepository.publish(space, uid, deviceKey, deviceName, endpointDraft)
+                                refresh()
+                                infoMessage = if (endpointDraft.isBlank()) "Alamat perangkat dihapus dari cloud." else "Alamat perangkat berhasil disimpan dan disinkronkan."
+                            } catch (e: Exception) {
+                                errorMessage = e.message ?: "Alamat belum berhasil disimpan."
+                            } finally { saving = false }
+                        }
+                    },
+                    enabled = !saving && universeId != null,
+                    modifier = Modifier.fillMaxWidth().height(45.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
+                ) {
+                    if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text("Simpan ke cloud", fontSize = 11.sp)
                 }
             }
-            Button(
-                onClick = onOpen,
-                enabled = link != null && !loading,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D), disabledContainerColor = Panel2)
-            ) {
-                Text(if (link != null) "Buka koneksi perangkat" else "Menunggu alamat cloud", fontSize = 11.sp)
+        }
+
+        Text("PERANGKAT TERHUBUNG", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Violet)
+        devices.filter { it.device_key != deviceKey }.forEach { device ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(device.device_name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Diperbarui: ${device.updated_at.take(16).replace('T', ' ')}", color = Muted, fontSize = 9.sp)
+                    if (device.endpoint_url.isNotBlank()) {
+                        Text("Alamat tersedia", color = Aqua, fontSize = 10.sp)
+                        OutlinedButton(onClick = { openEndpoint(device.endpoint_url) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Buka alamat perangkat", color = Violet, fontSize = 11.sp)
+                        }
+                    } else Text("Belum ada alamat yang dibagikan.", color = Muted, fontSize = 10.sp)
+                }
             }
         }
+        if (devices.none { it.device_key != deviceKey }) {
+            Text("Belum ada alamat dari perangkat lain. Simpan alamat dari HP satunya melalui halaman ini.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+        errorMessage?.let { Text(it, color = Rose, fontSize = 10.sp, lineHeight = 15.sp) }
+        infoMessage?.let { Text(it, color = Aqua, fontSize = 10.sp, lineHeight = 15.sp) }
+        Spacer(Modifier.height(8.dp))
+        Text("Catatan: fitur native ini mengelola dan menyinkronkan alamat cloud. Layanan tujuan/tunnel pada masing-masing HP tetap harus berjalan agar alamat tersebut benar-benar dapat diakses.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Spacer(Modifier.height(18.dp))
     }
 }
