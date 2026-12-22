@@ -180,80 +180,120 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 @Composable
 private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
-    val features = listOf(
-        Feature("Memories", "📸", "Momen dan kenangan bersama"),
-        Feature("Gallery", "🖼️", "Kumpulan foto kalian"),
-        Feature("Letters", "💌", "Surat untuk satu sama lain"),
-        Feature("Notes", "📝", "Catatan pribadi bersama"),
-        Feature("Wishes", "✨", "Harapan dan rencana kalian"),
-        Feature("Music", "🎧", "Soundtrack Universe"),
-        Feature("Timeline", "🗓️", "Perjalanan hubungan", true, calendar = true),
-        Feature("Calendar", "📅", "Agenda dan tanggal penting", true, calendar = true),
-        Feature("Planets", "🪐", "Ruang tematik kalian"),
-        Feature("Turn Base", "🌌", "Strategi kartu berdua", true, "turnbase"),
-        Feature("Bomb Roulette", "💣", "Uji keberuntungan", true, "roulette"),
-        Feature("Snakes & Ladders", "🐍", "Balapan menuju garis akhir", true, "snakes"),
-        Feature("Daily Question", "❔", "Pertanyaan harian"),
-        Feature("Secret Room", "🔐", "Ruang rahasia berdua"),
-        Feature("Couple Connect", "💞", "Sinyal dan pesan singkat"),
-        Feature("Location", "📍", "Tempat penting kalian"),
-        Feature("Our Bond", "💗", "Statistik perjalanan kalian", true),
-        Feature("Phone Link", "📱", "Pusat koneksi dua HP", true),
-        Feature("Cosmic Scanner", "🔭", "Jelajahi semesta"),
-        Feature("Sky Tonight", "🌙", "Langit malam"),
-        Feature("Time Capsules", "⏳", "Pesan untuk masa depan"),
-        Feature("Files", "📁", "Berkas Universe"),
-        Feature("Search", "🔎", "Cari isi Universe"),
-        Feature("Memory Replay", "🎞️", "Putar ulang kenangan"),
-        Feature("Studio", "🎨", "Ruang kreasi"),
-        Feature("Settings", "⚙️", "Pengaturan ruang"),
-        Feature("About Us", "🤍", "Tentang Deyandary")
+    data class Room(val title: String, val subtitle: String, val features: List<Feature>)
+
+    val rooms = listOf(
+        Room("Kenangan", "Foto, cerita, dan hal-hal yang ingin kalian simpan.", listOf(
+            Feature("Memories", "📸", "Momen dan kenangan bersama"),
+            Feature("Gallery", "🖼️", "Kumpulan foto kalian"),
+            Feature("Letters", "💌", "Surat untuk satu sama lain"),
+            Feature("Notes", "📝", "Catatan pribadi bersama"),
+            Feature("Wishes", "✨", "Harapan dan rencana kalian"),
+            Feature("Timeline", "🗓️", "Perjalanan hubungan", true, calendar = true),
+            Feature("Time Capsules", "⏳", "Pesan untuk masa depan")
+        )),
+        Room("Keseharian", "Ruang untuk rutinitas kecil dan rencana bersama.", listOf(
+            Feature("Calendar", "📅", "Agenda dan tanggal penting", true, calendar = true),
+            Feature("Music", "🎧", "Soundtrack Universe"),
+            Feature("Location", "📍", "Tempat penting kalian"),
+            Feature("Sky Tonight", "🌙", "Langit malam")
+        )),
+        Room("Komunikasi", "Tetap dekat lewat pesan, pertanyaan, dan ruang privat.", listOf(
+            Feature("Daily Question", "❔", "Pertanyaan harian"),
+            Feature("Secret Room", "🔐", "Ruang rahasia berdua"),
+            Feature("Couple Connect", "💞", "Sinyal dan pesan singkat")
+        )),
+        Room("Arcade", "Main bersama, bergantian, dan uji keberuntungan.", listOf(
+            Feature("Turn Base", "🌌", "Strategi kartu berdua", true, "turnbase"),
+            Feature("Bomb Roulette", "💣", "Uji keberuntungan", true, "roulette"),
+            Feature("Snakes & Ladders", "🐍", "Balapan menuju garis akhir", true, "snakes")
+        )),
+        Room("Tools & Universe", "Pengelolaan ruang dan alat pendamping kalian.", listOf(
+            Feature("Our Bond", "💗", "Statistik perjalanan kalian", true),
+            Feature("Phone Link", "📱", "Pusat koneksi dua HP", true),
+            Feature("Planets", "🪐", "Ruang tematik kalian"),
+            Feature("Cosmic Scanner", "🔭", "Jelajahi semesta"),
+            Feature("Files", "📁", "Berkas Universe"),
+            Feature("Search", "🔎", "Cari isi Universe"),
+            Feature("Memory Replay", "🎞️", "Putar ulang kenangan"),
+            Feature("Studio", "🎨", "Ruang kreasi"),
+            Feature("Settings", "⚙️", "Pengaturan ruang"),
+            Feature("About Us", "🤍", "Tentang Deyandary")
+        ))
     )
+
     var selected by remember { mutableStateOf<Feature?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("YOUR UNIVERSE APPS", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
-            Text("Ruang kalian", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Pilih ruang untuk membukanya. Seperti layar aplikasi di ponsel kalian.", color = Muted, fontSize = 11.sp)
+
+    fun openFeature(feature: Feature) {
+        when {
+            feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
+            feature.calendar -> onCalendar()
+            feature.title == "Memories" -> onCollection("memory")
+            feature.title == "Gallery" -> onCollection("gallery")
+            feature.title == "Letters" -> onCollection("letter")
+            feature.title == "Notes" -> onCollection("note")
+            feature.title == "Wishes" -> onCollection("wish")
+            feature.title == "Music" -> onMusic()
+            feature.title == "Daily Question" -> onDailyQuestion()
+            feature.title == "Secret Room" -> onSecretRoom()
+            feature.title == "Couple Connect" -> onCoupleConnect()
+            feature.title == "Our Bond" -> onOurBond()
+            feature.title == "Phone Link" -> onPhoneLink()
+            feature.title == "Location" -> onLocation()
+            else -> selected = feature
         }
-        features.chunked(3).forEach { rowFeatures ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                rowFeatures.forEach { feature ->
-                    Card(modifier = Modifier.weight(1f).height(112.dp), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = Panel), onClick = {
-                        when {
-                            feature.gameId != null -> games.firstOrNull { it.id == feature.gameId }?.let(onGame)
-                            feature.calendar -> onCalendar()
-                            feature.title == "Memories" -> onCollection("memory")
-                            feature.title == "Gallery" -> onCollection("gallery")
-                            feature.title == "Letters" -> onCollection("letter")
-                            feature.title == "Notes" -> onCollection("note")
-                            feature.title == "Wishes" -> onCollection("wish")
-                            feature.title == "Music" -> onMusic()
-                            feature.title == "Daily Question" -> onDailyQuestion()
-                            feature.title == "Secret Room" -> onSecretRoom()
-                            feature.title == "Couple Connect" -> onCoupleConnect()
-                            feature.title == "Our Bond" -> onOurBond()
-                            feature.title == "Phone Link" -> onPhoneLink()
-                            feature.title == "Location" -> onLocation()
-                            else -> selected = feature
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("YOUR UNIVERSE", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+            Text("Ruang kalian", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("Semua hal punya ruangnya sendiri. Pilih kategori, lalu buka ruang yang ingin kalian kunjungi.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+        }
+
+        rooms.forEach { room ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(room.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(room.subtitle, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+                room.features.chunked(3).forEach { rowFeatures ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        rowFeatures.forEach { feature ->
+                            Card(
+                                modifier = Modifier.weight(1f).height(112.dp),
+                                shape = RoundedCornerShape(17.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                onClick = { openFeature(feature) }
+                            ) {
+                                Column(
+                                    Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(Modifier.size(42.dp).background(Panel2, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                        Text(feature.emoji, fontSize = 23.sp)
+                                    }
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(feature.title, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    if (!feature.available) Text("Segera hadir", color = Muted, fontSize = 8.sp)
+                                }
+                            }
                         }
-                    }) {
-                        Column(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Box(Modifier.size(43.dp).background(Panel2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text(feature.emoji, fontSize = 24.sp) }
-                            Spacer(Modifier.height(7.dp))
-                            Text(feature.title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            if (!feature.available) Text("Segera hadir", color = Muted, fontSize = 8.sp)
-                        }
+                        repeat(3 - rowFeatures.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                repeat(3 - rowFeatures.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
+
     selected?.let { feature ->
-        AlertDialog(onDismissRequest = { selected = null }, containerColor = Panel2,
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            containerColor = Panel2,
             title = { Text(feature.title, color = Color.White) },
             text = { Text("Ruang ini sudah masuk dalam peta Universe, tetapi halaman native-nya belum selesai dimigrasikan. Tombol ini tidak akan diarahkan ke halaman kosong atau berpura-pura fiturnya sudah aktif.", color = Muted) },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Mengerti", color = Violet) } })
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Mengerti", color = Violet) } }
+        )
     }
 }
