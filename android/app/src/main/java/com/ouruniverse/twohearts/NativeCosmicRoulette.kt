@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -52,9 +53,13 @@ private object NativeRouletteRepository {
         return Triple(mine.universe_id,uid,partner.user_id)
     }
     suspend fun load(universeId:String):List<RouletteMessage> =
-        DeyandaryBackend.client.from("couple_messages").select().decodeList<RouletteMessage>()
-            .filter{it.universe_id==universeId&&it.metadata["game"]?.jsonPrimitive?.contentOrNull=="arcade"}
-            .sortedWith(compareBy<RouletteMessage>{it.created_at}.thenBy{it.id})
+        DeyandaryBackend.client.from("couple_messages").select {
+            filter { eq("universe_id", universeId) }
+            order("created_at", Order.DESCENDING)
+            limit(500)
+        }.decodeList<RouletteMessage>()
+            .filter { it.metadata["game"]?.jsonPrimitive?.contentOrNull == "arcade" }
+            .sortedWith(compareBy<RouletteMessage> { it.created_at }.thenBy { it.id })
     suspend fun send(universeId:String,sender:String,recipient:String,metadata:JsonObject,body:String){
         DeyandaryBackend.client.from("couple_messages").insert(buildJsonObject{
             put("universe_id",universeId);put("sender_id",sender);put("recipient_id",recipient)
