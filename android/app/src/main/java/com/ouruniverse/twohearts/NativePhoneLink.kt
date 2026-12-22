@@ -27,6 +27,7 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -69,6 +70,7 @@ private object NativePhoneLinkSource {
 @Composable
 internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val model = remember { android.os.Build.MODEL.orEmpty().ifBlank { "Android" } }
     val manufacturer = remember { android.os.Build.MANUFACTURER.orEmpty() }
     val deviceKey = remember {
@@ -132,7 +134,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
                 Text("TWO DEVICES · ONE CLOUD", color = Violet, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
                 Text("Phone Link", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { loading = true; kotlinx.coroutines.MainScope().launch { refresh() } }, enabled = !loading) {
+            IconButton(onClick = { loading = true; scope.launch { refresh() } }, enabled = !loading) {
                 if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Violet, strokeWidth = 2.dp)
                 else Icon(Icons.Rounded.Refresh, "Segarkan", tint = Violet)
             }
