@@ -145,6 +145,12 @@ private fun OurUniverseApp() {
                             "roulette" -> NativeCosmicRouletteScreen { openedGame = null }
                             else -> GameLanding(game) { openedGame = null }
                         }
+                    } else if (openedCollection in listOf("letter", "note", "wish")) {
+                        NativeCollectionScreen(
+                            entryType = openedCollection!!,
+                            onBack = { openedCollection = null },
+                            onCreate = { openedCreateType = openedCollection }
+                        )
                     } else if (openedCollection != null) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
