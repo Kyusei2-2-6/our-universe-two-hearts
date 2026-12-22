@@ -4,6 +4,7 @@ import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,7 +58,7 @@ private data class NativeMusicAttachment(
     val sort_order: Int = 0
 )
 
-private data class NativeMusicTrack(
+internal data class NativeMusicTrack(
     val entry: NativeMusicEntry,
     val attachment: NativeMusicAttachment
 )
