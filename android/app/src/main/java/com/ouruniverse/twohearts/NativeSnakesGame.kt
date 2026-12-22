@@ -103,7 +103,9 @@ private fun nativeReplaySnakes(rows: List<NativeGameMessage>): NativeSnakesState
                 )
             }
             "ready" -> {
-                if (state.phase != "waiting" || row.sender_id !in state.players || state.ready[row.sender_id] == true) return@forEach
+                if (state.phase != "waiting" ||
+                    meta["gameId"]?.jsonPrimitive?.contentOrNull != state.gameId ||
+                    row.sender_id !in state.players || state.ready[row.sender_id] == true) return@forEach
                 val ready = state.ready + (row.sender_id to true)
                 val both = state.players.all { ready[it] == true }
                 state = state.copy(ready = ready, phase = if (both) "playing" else "waiting",
