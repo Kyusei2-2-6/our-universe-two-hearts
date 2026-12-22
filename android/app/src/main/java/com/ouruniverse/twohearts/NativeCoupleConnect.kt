@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
@@ -33,6 +35,7 @@ import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +61,9 @@ private data class NativeCoupleMessage(
     val read_at: String? = null,
     val created_at: String = ""
 )
+
+@Serializable
+private data class NativeTypingEvent(val user_id: String, val active: Boolean, val at: Long)
 
 private object NativeCoupleConnectRepository {
     private const val BUCKET = "universe-files"
@@ -136,6 +142,10 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var signalBusy by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    var typingSender by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var typingStopJob by remember { mutableStateOf<Job?>(null) }
+    var lastTypingSent by remember { mutableLongStateOf(0L) }
     var photoBusy by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -206,10 +216,12 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(universeId) {
+    LaunchedEffect(universeId, myId) {
         val id = universeId ?: return@LaunchedEffect
+        val uid = myId ?: return@LaunchedEffect
         val client = DeyandaryBackend.client
         val channel = client.channel("native-couple-connect-$id")
+        var typingTimeout: Job? = null
         try {
             launch {
                 channel.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -221,10 +233,28 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                     } catch (_: Exception) { }
                 }
             }
+            launch {
+                channel.broadcastFlow<NativeTypingEvent>(event = "typing").collect { event ->
+                    if (event.user_id != uid) {
+                        typing = event.active
+                        typingTimeout?.cancel()
+                        if (event.active) typingTimeout = launch { delay(2400); typing = false }
+                    }
+                }
+            }
             channel.subscribe(blockUntilSubscribed = true)
+            typingSender = { active ->
+                scope.launch {
+                    try { channel.broadcast("typing", message = NativeTypingEvent(uid, active, System.currentTimeMillis())) }
+                    catch (_: Exception) { }
+                }
+            }
             awaitCancellation()
         } catch (_: Exception) {
         } finally {
+            typingSender = null
+            typingTimeout?.cancel()
+            typing = false
             client.realtime.removeChannel(channel)
         }
     }
@@ -336,6 +366,7 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                 }
             }
         }
+        if (typing) Text("Pasangan sedang mengetik…", color = Aqua, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(start = 8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("poke" to "👉", "heart" to "❤️", "miss_you" to "🌙").forEach { (kind, icon) ->
                 OutlinedButton(
@@ -363,7 +394,19 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
             ) { Text("📷") }
             OutlinedTextField(
                 value = draft,
-                onValueChange = { if (it.length <= 2000) draft = it },
+                onValueChange = {
+                    if (it.length <= 2000) draft = it
+                    if (partnerId != null) {
+                        val now = System.currentTimeMillis()
+                        if (it.isNotBlank() && now - lastTypingSent >= 900L) {
+                            lastTypingSent = now
+                            typingSender?.invoke(true)
+                        }
+                        typingStopJob?.cancel()
+                        if (it.isNotBlank()) typingStopJob = scope.launch { delay(1800); typingSender?.invoke(false) }
+                        else typingSender?.invoke(false)
+                    }
+                },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Tulis pesan…", fontSize = 11.sp) },
                 maxLines = 3,
@@ -385,6 +428,8 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
                         try {
                             NativeCoupleConnectRepository.send(space, mine, partner, "text", body)
                             draft = ""
+                            typingStopJob?.cancel()
+                            typingSender?.invoke(false)
                             refresh()
                         } catch (e: Exception) { error = e.message ?: "Pesan belum terkirim." }
                         finally { sending = false }
