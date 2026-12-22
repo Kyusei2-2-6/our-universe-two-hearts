@@ -184,6 +184,7 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 private fun UniverseFeatureCatalog() {
     data class Feature(val group: String, val title: String, val detail: String, val status: String)
     val features = listOf(
+        Feature("PERSONAL SPACE", "Planets", "Ruang tematik yang dapat dibuat dan diatur sesuai kebutuhan kalian.", "Belum dimigrasikan"),
         Feature("MEMORIES & STORIES", "Kenangan dan Galeri", "Foto, momen, dan cerita bersama.", "Tersedia · Home dan Create"),
         Feature("MEMORIES & STORIES", "Surat, Catatan, dan Harapan", "Simpan pesan dan hal yang ingin diwujudkan.", "Tersedia sebagian · Create"),
         Feature("MEMORIES & STORIES", "Linimasa", "Urutan perjalanan dan tanggal penting.", "Sebagian · Kalender bersama"),
@@ -198,7 +199,10 @@ private fun UniverseFeatureCatalog() {
         Feature("COLLECTIONS", "Time Capsules", "Pesan untuk dibuka di masa depan.", "Belum dimigrasikan"),
         Feature("COLLECTIONS", "Files", "Berkas yang disimpan di Universe.", "Belum dimigrasikan"),
         Feature("COLLECTIONS", "Search", "Pencarian lintas isi Universe.", "Belum dimigrasikan"),
-        Feature("COLLECTIONS", "Memory Replay", "Putar kembali cerita kalian.", "Belum dimigrasikan")
+        Feature("COLLECTIONS", "Memory Replay", "Putar kembali cerita kalian.", "Belum dimigrasikan"),
+        Feature("CREATION", "Studio", "Ruang kreasi dan pengelolaan konten Universe.", "Belum dimigrasikan"),
+        Feature("APP", "Settings", "Preferensi akun dan pengaturan Universe.", "Sebagian · Profile"),
+        Feature("APP", "About Us", "Informasi dan cerita tentang Deyandary.", "Belum dimigrasikan")
     )
     var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
