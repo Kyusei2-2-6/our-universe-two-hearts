@@ -323,7 +323,7 @@ private fun ActivityScreen() {
 
 @Composable
 private fun ProfileScreen() {
-    AuthScreen()
+    NativeProfileScreen()
 }
 
 @Composable
