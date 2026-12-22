@@ -99,7 +99,7 @@ private object NativeFeedRepository {
 }
 
 @Composable
-internal fun NativeFeedSection() {
+internal fun NativeFeedSection(entryType: String? = null) {
     var entries by remember { mutableStateOf<List<NativeFeedEntry>>(emptyList()) }
     var comments by remember { mutableStateOf<List<NativeFeedComment>>(emptyList()) }
     var reactions by remember { mutableStateOf<List<NativeFeedReaction>>(emptyList()) }
@@ -161,7 +161,9 @@ internal fun NativeFeedSection() {
         }
     }
 
+    val visibleEntries = entries.filter { entryType == null || it.type == entryType }
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Text(if (entryType == "gallery") "FOTO & GALERI" else if (entryType == "memory") "KENANGAN KALIAN" else "MOMEN TERBARU", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         when {
             loading -> Text("Memuat kenangan kalian...", color = Muted, fontSize = 11.sp)
             error != null -> {
@@ -170,7 +172,7 @@ internal fun NativeFeedSection() {
                     Text("Coba lagi", color = Violet)
                 }
             }
-            entries.isEmpty() -> Card(
+            visibleEntries.isEmpty() -> Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Panel)
@@ -180,7 +182,7 @@ internal fun NativeFeedSection() {
                     Text("Momen yang kalian buat akan muncul di sini.", color = Muted, fontSize = 11.sp)
                 }
             }
-            else -> entries.forEach { entry ->
+            else -> visibleEntries.forEach { entry ->
                 val entryComments = comments.filter { it.entry_id == entry.id }
                 val entryReactions = reactions.filter { it.entry_id == entry.id }
                 val myHeart = entryReactions.firstOrNull { it.user_id == currentUserId && it.emoji == "❤️" }
