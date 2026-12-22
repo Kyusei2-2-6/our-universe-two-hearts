@@ -182,6 +182,8 @@ private fun OurUniverseApp() {
                         NativeDailyQuestionScreen(onBack = { openedDailyQuestion = false })
                     } else if (openedSecretRoom) {
                         NativeSecretRoomScreen(onBack = { openedSecretRoom = false })
+                    } else if (openedCoupleConnect) {
+                        NativeCoupleConnectScreen(onBack = { openedCoupleConnect = false })
                     } else if (openedMusic) {
                         NativeMusicScreen(onBack = { openedMusic = false }, onCreateMusic = { openedMusic = false; openedCreateType = "music" })
                     } else if (openedCalendar) {
