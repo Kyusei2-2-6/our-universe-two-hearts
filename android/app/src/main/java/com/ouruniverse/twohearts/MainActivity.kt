@@ -75,6 +75,8 @@ private fun OurUniverseApp() {
     var tab by remember { mutableStateOf(Tab.Home) }
     var openedGame by remember { mutableStateOf<Game?>(null) }
     var openedCalendar by remember { mutableStateOf(false) }
+    var openedCollection by remember { mutableStateOf<String?>(null) }
+    var openedCreateType by remember { mutableStateOf<String?>(null) }
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Violet,
         secondary = Rose, onBackground = Color.White, onSurface = Color.White
@@ -83,7 +85,7 @@ private fun OurUniverseApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Ink,
             bottomBar = {
-                if (openedGame == null && !openedCalendar) {
+                if (openedGame == null && !openedCalendar && openedCollection == null && openedCreateType == null) {
                     NavigationBar(
                         containerColor = Color(0xF20D1221),
                         tonalElevation = 0.dp,
@@ -134,6 +136,22 @@ private fun OurUniverseApp() {
                             "roulette" -> NativeCosmicRouletteScreen { openedGame = null }
                             else -> GameLanding(game) { openedGame = null }
                         }
+                    } else if (openedCollection != null) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { openedCollection = null }) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
+                                Text(if (openedCollection == "gallery") "Gallery" else "Memories", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            }
+                            NativeFeedSection(entryType = openedCollection)
+                        }
+                    } else if (openedCreateType != null) {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { openedCreateType = null }) { Icon(Icons.Rounded.ArrowBack, "Kembali", tint = Violet) }
+                                Text("OUR UNIVERSE", color = Muted, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                            }
+                            NativeCreateScreen(initialType = openedCreateType!!)
+                        }
                     } else if (openedCalendar) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +171,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it })
                         Tab.Create -> NativeCreateScreen()
                         Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()

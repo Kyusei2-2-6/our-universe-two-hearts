@@ -39,8 +39,8 @@ private val entryTypes = listOf(
 )
 
 @Composable
-internal fun NativeCreateScreen() {
-    var type by remember { mutableStateOf("memory") }
+internal fun NativeCreateScreen(initialType: String = "memory") {
+    var type by remember { mutableStateOf(initialType) }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
