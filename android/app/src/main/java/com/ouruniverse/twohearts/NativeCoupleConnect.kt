@@ -48,9 +48,11 @@ private data class NativeCoupleMessage(
 
 private object NativeCoupleConnectRepository {
     suspend fun messages(universeId: String): List<NativeCoupleMessage> =
-        DeyandaryBackend.client.from("couple_messages").select()
-            .decodeList<NativeCoupleMessage>()
-            .filter { it.universe_id == universeId }
+        DeyandaryBackend.client.from("couple_messages").select {
+            filter {
+                eq("universe_id", universeId)
+            }
+        }.decodeList<NativeCoupleMessage>()
             .sortedBy { it.created_at }
             .takeLast(500)
 
