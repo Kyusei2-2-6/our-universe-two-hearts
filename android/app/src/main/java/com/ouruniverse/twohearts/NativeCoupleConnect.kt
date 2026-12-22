@@ -235,9 +235,9 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
             sending = true
             try {
                 val bytes = file.readBytes()
-                val safeSpace = space ?: error("Universe tidak ditemukan.")
-                val safeUid = uid ?: error("Sesi akun tidak ditemukan.")
-                val safePartner = partner ?: error("Pasangan belum bergabung.")
+                val safeSpace = space ?: throw IllegalStateException("Universe tidak ditemukan.")
+                val safeUid = uid ?: throw IllegalStateException("Sesi akun tidak ditemukan.")
+                val safePartner = partner ?: throw IllegalStateException("Pasangan belum bergabung.")
                 val storedPath = NativeCoupleConnectRepository.uploadChatAudio(safeSpace, safeUid, bytes)
                 val metadata = buildJsonObject {
                     put("attachment", buildJsonObject {
@@ -280,7 +280,7 @@ internal fun NativeCoupleConnectScreen(onBack: () -> Unit) {
             recording = true
             error = null
         } catch (e: Exception) {
-            recorder?.runCatching { release() }
+            try { recorder?.release() } catch (_: Exception) { }
             recorder = null
             recordingFile?.delete()
             recordingFile = null
