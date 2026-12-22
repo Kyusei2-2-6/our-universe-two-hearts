@@ -120,6 +120,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit) {
             NativeCalendarSection()
             Text("Game Zone", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             games.forEach { game -> TextButton(onClick = { onGame(game) }) { Text("${game.emoji}  ${game.name}  →", color = game.accent) } }
+            UniverseFeatureCatalog()
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -176,4 +177,49 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
         modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
             focusedBorderColor = Violet, unfocusedBorderColor = Line, cursorColor = Violet))
+}
+
+
+@Composable
+private fun UniverseFeatureCatalog() {
+    data class Feature(val group: String, val title: String, val detail: String, val status: String)
+    val features = listOf(
+        Feature("MEMORIES & STORIES", "Kenangan dan Galeri", "Foto, momen, dan cerita bersama.", "Tersedia · Home dan Create"),
+        Feature("MEMORIES & STORIES", "Surat, Catatan, dan Harapan", "Simpan pesan dan hal yang ingin diwujudkan.", "Tersedia sebagian · Create"),
+        Feature("MEMORIES & STORIES", "Linimasa", "Urutan perjalanan dan tanggal penting.", "Sebagian · Kalender bersama"),
+        Feature("CONNECTION", "Daily Question", "Pertanyaan harian untuk saling mengenal.", "Belum dimigrasikan"),
+        Feature("CONNECTION", "Secret Room", "Ruang pesan dan kejutan privat.", "Belum dimigrasikan"),
+        Feature("CONNECTION", "Couple Connect", "Sinyal, pesan singkat, dan status.", "Belum dimigrasikan"),
+        Feature("CONNECTION", "Location & Map", "Lokasi dan tempat penting kalian.", "Belum dimigrasikan"),
+        Feature("CONNECTION", "Our Bond & Stats", "Perjalanan dan statistik hubungan.", "Belum dimigrasikan"),
+        Feature("DISCOVER", "Cosmic Scanner", "Pemindai dari versi web.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Music", "Koleksi musik bersama.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Sky Tonight", "Langit malam dan momen pengamatan.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Time Capsules", "Pesan untuk dibuka di masa depan.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Files", "Berkas yang disimpan di Universe.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Search", "Pencarian lintas isi Universe.", "Belum dimigrasikan"),
+        Feature("COLLECTIONS", "Memory Replay", "Putar kembali cerita kalian.", "Belum dimigrasikan")
+    )
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("JELAJAHI UNIVERSE", color = Violet, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+        Text("Ruang dan fitur kalian", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Daftar ini mencakup ruang yang ada di versi web. Fitur bertanda belum dimigrasikan belum bisa dibuka di aplikasi native.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        val shown = if (expanded) features else features.filter { it.status.startsWith("Tersedia") || it.status.startsWith("Sebagian") }
+        shown.groupBy { it.group }.forEach { (group, items) ->
+            Text(group, color = Violet, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            items.forEach { feature ->
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(feature.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(feature.detail, color = Muted, fontSize = 10.sp)
+                        Text(feature.status, color = if (feature.status.startsWith("Belum")) Rose else Aqua, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (expanded) "Tampilkan lebih sedikit" else "Lihat semua ruang web", color = Violet)
+        }
+    }
 }
