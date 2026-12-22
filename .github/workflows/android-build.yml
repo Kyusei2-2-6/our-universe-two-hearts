@@ -20,6 +20,7 @@ on:
       - feat/native-couple-connect-voice-typing
       - feat/native-our-bond-journey
       - feat/native-phone-link-center
+      - feat/native-gallery-grid-layout
   workflow_dispatch:
 
 permissions:
