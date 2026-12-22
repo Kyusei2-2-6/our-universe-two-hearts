@@ -83,7 +83,8 @@ private fun OurUniverseApp() {
     var openedCoupleConnect by remember { mutableStateOf(false) }
     var openedOurBond by remember { mutableStateOf(false) }
     var openedPhoneLink by remember { mutableStateOf(false) }
-    var openedLocation by remember { mutableStateOf(false) }\n    var openedSkyTonight by remember { mutableStateOf(false) }
+    var openedLocation by remember { mutableStateOf(false) }
+    var openedSkyTonight by remember { mutableStateOf(false) }
     var openedCollection by remember { mutableStateOf<String?>(null) }
     var openedCreateType by remember { mutableStateOf<String?>(null) }
     MaterialTheme(colorScheme = darkColorScheme(
