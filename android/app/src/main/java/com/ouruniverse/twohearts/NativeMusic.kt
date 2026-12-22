@@ -26,10 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
 import java.io.File
 
 @Serializable
@@ -58,7 +62,7 @@ private data class NativeMusicTrack(
     val attachment: NativeMusicAttachment
 )
 
-private object NativeMusicRepository {
+internal object NativeMusicRepository {
     suspend fun playlist(): List<NativeMusicTrack> {
         val entries = DeyandaryBackend.client.from("entries").select {
             filter {
@@ -79,10 +83,45 @@ private object NativeMusicRepository {
 
     suspend fun download(path: String): ByteArray =
         DeyandaryBackend.client.storage.from("universe-files").downloadAuthenticated(path)
+
+    suspend fun uploadAudio(universeId: String, entryId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray) {
+        require(bytes.isNotEmpty()) { "File audio kosong atau tidak dapat dibaca." }
+        require(bytes.size <= 50 * 1024 * 1024) { "Ukuran audio maksimal 50 MB." }
+        val extension = when (mimeType.substringAfter("/", "").lowercase()) {
+            "mpeg", "mp3" -> "mp3"
+            "wav", "x-wav" -> "wav"
+            "ogg", "opus" -> "ogg"
+            "mp4", "m4a", "aac" -> "m4a"
+            "flac" -> "flac"
+            else -> "audio"
+        }
+        val storedName = "track-${UUID.randomUUID()}.$extension"
+        val path = "$universeId/$entryId/$storedName"
+        val contentType = runCatching { ContentType.parse(mimeType) }.getOrDefault(ContentType.Audio.MPEG)
+        DeyandaryBackend.client.storage.from("universe-files").upload(path, bytes) {
+            upsert = false
+            this.contentType = contentType
+        }
+        try {
+            DeyandaryBackend.client.from("attachments").insert(buildJsonObject {
+                put("universe_id", universeId)
+                put("entry_id", entryId)
+                put("kind", "audio")
+                put("file_path", path)
+                put("file_name", fileName.ifBlank { storedName })
+                put("mime_type", mimeType)
+                put("size_bytes", bytes.size.toLong())
+                put("created_by", userId)
+            })
+        } catch (error: Exception) {
+            runCatching { DeyandaryBackend.client.storage.from("universe-files").delete(path) }
+            throw error
+        }
+    }
 }
 
 @Composable
-internal fun NativeMusicScreen(onBack: () -> Unit) {
+internal fun NativeMusicScreen(onBack: () -> Unit, onCreateMusic: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tracks by remember { mutableStateOf<List<NativeMusicTrack>>(emptyList()) }
@@ -178,6 +217,7 @@ internal fun NativeMusicScreen(onBack: () -> Unit) {
                 Text("OUR UNIVERSE", color = Muted, fontSize = 9.sp, letterSpacing = 1.8.sp)
                 Text("Music Room", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
+            TextButton(onClick = onCreateMusic) { Text("+ Musik", color = Violet, fontSize = 11.sp) }
             TextButton(onClick = { refresh() }, enabled = !loading) { Text("Muat ulang", color = Violet, fontSize = 11.sp) }
         }
 
