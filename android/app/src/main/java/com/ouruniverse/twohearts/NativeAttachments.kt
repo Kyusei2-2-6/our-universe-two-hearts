@@ -1,5 +1,8 @@
 package com.ouruniverse.twohearts
 
+import android.graphics.Bitmap
+import android.util.LruCache
+
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
@@ -70,4 +73,25 @@ internal object NativeAttachmentsRepository {
 
     suspend fun downloadImage(path: String): ByteArray =
         DeyandaryBackend.client.storage.from(BUCKET).downloadAuthenticated(path)
+}
+
+
+/**
+ * Small in-memory bitmap cache for gallery/feed images.
+ * Thumbnail and full-size variants use separate keys so a grid preview
+ * can never accidentally replace the full-resolution detail image.
+ */
+internal object NativeImageBitmapCache {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun get(path: String, thumbnail: Boolean): Bitmap? =
+        cache.get((if (thumbnail) "thumb:" else "full:") + path)
+
+    fun put(path: String, thumbnail: Boolean, bitmap: Bitmap) {
+        if (!bitmap.isRecycled && bitmap.byteCount <= 24 * 1024 * 1024) {
+            cache.put((if (thumbnail) "thumb:" else "full:") + path, bitmap)
+        }
+    }
 }
