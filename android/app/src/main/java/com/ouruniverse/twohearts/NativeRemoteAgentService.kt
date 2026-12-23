@@ -47,6 +47,10 @@ import kotlinx.serialization.json.jsonObject
  * authenticated signaling APIs.
  */
 class NativeRemoteAgentService : Service() {
+    interface ScreenFrameListener {
+        fun onFrame(width: Int, height: Int, jpeg: ByteArray)
+    }
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
     @Volatile private var fileTransfer: NativeRemoteFileTransferProtocol? = null
@@ -505,10 +509,6 @@ class NativeRemoteAgentService : Service() {
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
         @Volatile private var screenFrameUiListener: ScreenFrameListener? = null
-
-        interface ScreenFrameListener {
-            fun onFrame(width: Int, height: Int, jpeg: ByteArray)
-        }
 
         internal fun setScreenFrameListener(listener: ScreenFrameListener?) {
             screenFrameUiListener = listener
