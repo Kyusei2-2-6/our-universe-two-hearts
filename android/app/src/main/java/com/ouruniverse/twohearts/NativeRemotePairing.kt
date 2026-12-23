@@ -83,7 +83,7 @@ internal fun NativeRemotePairingCard() {
                         .onSuccess { activeSessions[sessionId] = it }
                 }
             } catch (e: Exception) {
-                errorMessage = e.message ?: "Data pairing belum dapat dimuat."
+                errorMessage = nativeRemoteUserError(e, "Data pairing belum dapat dimuat.")
             } finally {
                 loading = false
             }
@@ -109,7 +109,7 @@ internal fun NativeRemotePairingCard() {
                 message = "Permintaan pairing dikirim. Terima dari HP pasangan dalam 5 menit."
                 refresh()
             } catch (e: Exception) {
-                errorMessage = e.message ?: "Tidak dapat memulai pairing."
+                errorMessage = nativeRemoteUserError(e, "Tidak dapat memulai pairing.")
             } finally {
                 busyId = null
             }
@@ -136,7 +136,7 @@ internal fun NativeRemotePairingCard() {
             } catch (e: Exception) {
                 ephemeralKeys.remove(sessionId)
                 NativeRemoteEphemeralStore.remove(context, sessionId)
-                errorMessage = e.message ?: "Tidak dapat menerima pairing."
+                errorMessage = nativeRemoteUserError(e, "Tidak dapat menerima pairing.")
             } finally {
                 busyId = null
             }
@@ -201,7 +201,7 @@ internal fun NativeRemotePairingCard() {
                 connectionState = "Layanan foreground sedang menyiapkan koneksi aman…"
                 message = "Koneksi dijalankan oleh agent native dan dapat bertahan saat halaman ditutup."
             } catch (e: Exception) {
-                errorMessage = e.message ?: "Tidak dapat memulai koneksi P2P."
+                errorMessage = nativeRemoteUserError(e, "Tidak dapat memulai koneksi P2P.")
             } finally {
                 busyId = null
             }
