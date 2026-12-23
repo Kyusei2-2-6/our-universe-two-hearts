@@ -54,6 +54,17 @@ internal class NativeRemoteSecureChannel(
         return frame
     }
 
+    /**
+     * Rolls back the most recent send sequence when the transport rejected the frame
+     * before enqueueing it. Callers must serialize seal/send/rollback as one operation.
+     */
+    @Synchronized
+    fun rollbackLastSeal() {
+        checkOpen()
+        check(nextSendSequence > 0L) { "Tidak ada frame terkirim yang dapat dibatalkan." }
+        nextSendSequence -= 1L
+    }
+
     @Synchronized
     fun open(frame: ByteArray): ByteArray {
         checkOpen()

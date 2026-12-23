@@ -88,13 +88,17 @@ internal class NativeRemoteConnectionCoordinator(
     }
 
     /** Encrypts application payloads before they enter the WebRTC DataChannel. */
+    @Synchronized
     fun send(plaintext: ByteArray): Boolean {
         check(!closed.get()) { "Koneksi sudah ditutup." }
         require(plaintext.isNotEmpty() && plaintext.size <= MAX_PLAINTEXT_BYTES) {
             "Pesan harus berukuran 1 byte sampai 1 MiB."
         }
-        val encrypted = secureChannel?.seal(plaintext) ?: return false
-        return peer?.send(encrypted) == true
+        val channel = secureChannel ?: return false
+        val encrypted = channel.seal(plaintext)
+        val accepted = runCatching { peer?.send(encrypted) == true }.getOrDefault(false)
+        if (!accepted) runCatching { channel.rollbackLastSeal() }
+        return accepted
     }
 
     private suspend fun prepareAuthenticatedTransport() {
@@ -162,7 +166,11 @@ internal class NativeRemoteConnectionCoordinator(
                     try {
                         val plaintext = secureChannel?.open(bytes)
                             ?: error("Kanal enkripsi belum siap.")
-                        listener.onMessage(plaintext)
+                        try {
+                            listener.onMessage(plaintext)
+                        } finally {
+                            plaintext.fill(0)
+                        }
                     } catch (error: Exception) {
                         fail(error.message ?: "Frame terenkripsi tidak dapat diverifikasi.")
                     }

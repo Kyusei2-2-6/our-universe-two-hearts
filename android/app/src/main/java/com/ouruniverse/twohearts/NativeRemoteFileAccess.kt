@@ -78,6 +78,32 @@ internal object NativeRemoteFileAccess {
         }.sortedWith(compareByDescending<Entry> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
+    fun stat(context: Context, relativePath: String): Entry {
+        val file = resolve(context, relativePath)
+        val name = file.name ?: "Tanpa nama"
+        return Entry(
+            name = name,
+            relativePath = relativePath.trim('/'),
+            isDirectory = file.isDirectory,
+            sizeBytes = file.length(),
+            modifiedAtMillis = file.lastModified(),
+            mimeType = file.type
+        )
+    }
+
+    fun ensureDirectory(context: Context, relativePath: String) {
+        var current = requireRoot(context)
+        for (segment in normalizePath(relativePath)) {
+            val existing = current.findFile(segment)
+            current = if (existing != null) {
+                require(existing.isDirectory) { "Path tujuan berisi file, bukan folder." }
+                existing
+            } else {
+                current.createDirectory(segment) ?: error("Folder tujuan tidak dapat dibuat.")
+            }
+        }
+    }
+
     fun openRead(context: Context, relativePath: String) =
         context.contentResolver.openInputStream(resolve(context, relativePath).uri)
             ?: error("File tidak dapat dibuka.")
