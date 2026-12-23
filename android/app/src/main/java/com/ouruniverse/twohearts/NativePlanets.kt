@@ -92,7 +92,7 @@ private object NativePlanetsRepository {
         val type = runCatching { ContentType.parse(mimeType) }.getOrDefault(ContentType.Image.JPEG)
         DeyandaryBackend.client.storage.from("universe-files").upload(path, bytes) {
             upsert = false
-            contentType = type
+            this.contentType = type
         }
         return path
     }
@@ -160,6 +160,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var postPhotoUri by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> postPhotoUri = uri }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> settingsCoverUri = uri }
     var planetQuery by remember { mutableStateOf("") }
     var postQuery by remember { mutableStateOf("") }
     var postCategory by remember { mutableStateOf("Semua") }
@@ -303,7 +304,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                     Checkbox(checked = settingsFavorite, onCheckedChange = { settingsFavorite = it })
                     Text("Sematkan sebagai planet favorit", color = Muted, fontSize = 11.sp)
                 }
-                OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (settingsCoverUri == null) "Pilih sampul planet" else "Ganti sampul pilihan") }
+                OutlinedButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (settingsCoverUri == null) "Pilih sampul planet" else "Ganti sampul pilihan") }
                 settingsCoverUri?.let { Text("Sampul baru siap diunggah", color = Aqua, fontSize = 10.sp) }
             } },
             confirmButton = { TextButton(enabled = !busy && settingsName.isNotBlank(), onClick = {
