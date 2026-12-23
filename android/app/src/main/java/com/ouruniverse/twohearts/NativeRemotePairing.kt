@@ -76,6 +76,14 @@ internal fun NativeRemotePairingCard() {
                 val own = ownDevice
                 pending = if (own != null) NativeRemotePairingApi.listPending(own.id) else emptyList()
                 activePairs = if (own != null) NativeRemotePairingApi.listActivePairs(own.id) else emptyList()
+                activePairs.forEach { pair ->
+                    val sessionId = pair["session_id"]?.jsonPrimitive?.content ?: return@forEach
+                    if (!ephemeralKeys.containsKey(sessionId)) {
+                        NativeRemoteEphemeralStore.load(context, sessionId)?.let { ephemeralKeys[sessionId] = it }
+                    }
+                    runCatching { NativeRemotePairingApi.status(sessionId) }
+                        .onSuccess { activeSessions[sessionId] = it }
+                }
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Data pairing belum dapat dimuat."
             } finally {
@@ -94,6 +102,7 @@ internal fun NativeRemotePairingCard() {
                 val session = NativeRemotePairingApi.begin(own.id, target.id)
                 val sessionId = session["id"]!!.jsonPrimitive.content
                 val ephemeral = NativeRemoteSessionCrypto.createEphemeralKeyPair()
+                NativeRemoteEphemeralStore.save(context, sessionId, ephemeral)
                 ephemeralKeys[sessionId] = ephemeral
                 val published = NativeRemotePairingApi.publishEphemeral(
                     sessionId, own.id, NativeRemoteSessionCrypto.encodePublicKey(ephemeral.public)
@@ -118,6 +127,7 @@ internal fun NativeRemotePairingCard() {
             message = null
             try {
                 val ephemeral = NativeRemoteSessionCrypto.createEphemeralKeyPair()
+                NativeRemoteEphemeralStore.save(context, sessionId, ephemeral)
                 ephemeralKeys[sessionId] = ephemeral
                 val published = NativeRemotePairingApi.publishEphemeral(
                     sessionId, own.id, NativeRemoteSessionCrypto.encodePublicKey(ephemeral.public)
@@ -127,6 +137,7 @@ internal fun NativeRemotePairingCard() {
                 refresh()
             } catch (e: Exception) {
                 ephemeralKeys.remove(sessionId)
+                NativeRemoteEphemeralStore.remove(context, sessionId)
                 errorMessage = e.message ?: "Tidak dapat menerima pairing."
             } finally {
                 busyId = null
@@ -158,6 +169,7 @@ internal fun NativeRemotePairingCard() {
                 activeSessions[sessionId] = session
                 if ((session["state"]?.jsonPrimitive?.content ?: "") in listOf("expired", "revoked")) {
                     ephemeralKeys.remove(sessionId)
+                    NativeRemoteEphemeralStore.remove(context, sessionId)
                     submittedProofs.remove(sessionId)
                 }
                 if (session["state"]?.jsonPrimitive?.content == "paired") {
@@ -167,6 +179,7 @@ internal fun NativeRemotePairingCard() {
                 if (e.message?.contains("kedaluwarsa", ignoreCase = true) == true) {
                     activeSessions.remove(sessionId)
                     ephemeralKeys.remove(sessionId)
+                    NativeRemoteEphemeralStore.remove(context, sessionId)
                     submittedProofs.remove(sessionId)
                     message = "Sesi pairing kedaluwarsa. Mulai lagi dari awal."
                 }
