@@ -191,7 +191,10 @@ Deno.serve(async request => {
         await admin.from('remote_device_pairing_sessions').update({ state: 'expired' }).eq('id', session.id);
         return json({ error: 'Sesi pairing kedaluwarsa. Buat sesi baru.' }, 410);
       }
-      if (action === 'status') {\n        const completed = await finalizeIfComplete(admin, session);\n        return json({ session: completed, paired: completed.state === 'paired' });\n      }
+      if (action === 'status') {
+        const completed = await finalizeIfComplete(admin, session);
+        return json({ session: completed, paired: completed.state === 'paired' });
+      }
 
       const deviceId = String(body.device_id || '');
       const isInitiator = deviceId === session.initiator_device_id && user.id === session.initiator_user_id;
