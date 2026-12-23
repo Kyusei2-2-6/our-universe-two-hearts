@@ -273,6 +273,11 @@ internal class NativeRemoteFileTransferProtocol(
 
     private suspend fun handleDownloadBegin(message: JsonObject) {
         val transferId = field(message, "transfer_id")
+        requireValidTransferId(transferId)
+        if (incoming.size >= MAX_CONCURRENT_INCOMING_TRANSFERS) {
+            sendError(transferId, "Perangkat sedang menerima terlalu banyak transfer.")
+            return
+        }
         if (incoming.containsKey(transferId)) {
             sendError(transferId, "ID transfer duplikat.")
             return
@@ -307,6 +312,11 @@ internal class NativeRemoteFileTransferProtocol(
 
     private suspend fun handleUploadBegin(message: JsonObject) {
         val transferId = field(message, "transfer_id")
+        requireValidTransferId(transferId)
+        if (incoming.size >= MAX_CONCURRENT_INCOMING_TRANSFERS) {
+            sendError(transferId, "Perangkat sedang menerima terlalu banyak transfer.")
+            return
+        }
         if (incoming.containsKey(transferId)) {
             sendError(transferId, "ID transfer duplikat.")
             return
@@ -412,6 +422,12 @@ internal class NativeRemoteFileTransferProtocol(
         }
     }
 
+    private fun requireValidTransferId(transferId: String) {
+        require(transferId.length <= 64 && runCatching { UUID.fromString(transferId) }.isSuccess) {
+            "ID transfer tidak valid."
+        }
+    }
+
     private fun safeFileName(name: String): String {
         val cleaned = name.replace('/', '_').replace('\\', '_').trim()
         require(cleaned.isNotBlank() && cleaned != "." && cleaned != ".." && cleaned.length <= 180) {
@@ -453,6 +469,10 @@ internal class NativeRemoteFileTransferProtocol(
         }
         incoming.clear()
         messageQueue.close()
+        while (true) {
+            val queued = messageQueue.tryReceive().getOrNull() ?: break
+            queued.fill(0)
+        }
         scope.cancel()
     }
 
@@ -464,6 +484,7 @@ internal class NativeRemoteFileTransferProtocol(
         const val SEND_RETRY_DELAY_MS = 25L
         const val RECEIVED_DIRECTORY = "Received"
         const val MAX_DIRECTORY_ENTRIES = 200
+        const val MAX_CONCURRENT_INCOMING_TRANSFERS = 3
         const val TRANSFER_IDLE_TIMEOUT_MS = 60_000L
     }
 }
