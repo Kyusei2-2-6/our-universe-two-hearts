@@ -70,3 +70,111 @@ internal object NativeRemoteDeviceRegistry {
         }.decodeList()
     }
 }
+
+
+@androidx.compose.runtime.Composable
+internal fun NativeRemoteDeviceRegistryCard() {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var devices by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<NativeRemoteDeviceEnrollment>>(emptyList()) }
+    var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var registering by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var error by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var message by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                devices = NativeRemoteDeviceRegistry.listUniverseDevices()
+            } catch (e: Exception) {
+                error = e.message ?: "Daftar perangkat belum dapat dimuat."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { refresh() }
+
+    androidx.compose.material3.Card(
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = androidx.compose.ui.Modifier.padding(17.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+        ) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Column(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                    androidx.compose.material3.Text("PERANGKAT DI UNIVERSE", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    androidx.compose.material3.Text("Device registry", color = androidx.compose.ui.graphics.Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                androidx.compose.material3.IconButton(onClick = { refresh() }, enabled = !loading) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Refresh, "Muat ulang perangkat", tint = Muted)
+                }
+            }
+            androidx.compose.material3.Text(
+                "Daftarkan HP ini ke Universe bersama. Perangkat baru tetap berstatus menunggu verifikasi dan belum bisa mengakses HP lain.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            androidx.compose.material3.Button(
+                onClick = {
+                    scope.launch {
+                        registering = true
+                        error = null
+                        message = null
+                        try {
+                            val fingerprint = NativeRemoteDeviceRegistry.registerThisDevice()
+                            message = "Perangkat terdaftar sebagai pending. Fingerprint: $fingerprint"
+                            devices = NativeRemoteDeviceRegistry.listUniverseDevices()
+                        } catch (e: Exception) {
+                            error = e.message ?: "Pendaftaran perangkat gagal."
+                        } finally {
+                            registering = false
+                        }
+                    }
+                },
+                enabled = !registering,
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFF51466D))
+            ) {
+                if (registering) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = androidx.compose.ui.Modifier.size(16.dp),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        strokeWidth = 2.dp
+                    )
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
+                }
+                androidx.compose.material3.Text(if (registering) "Mendaftarkan..." else "Daftarkan HP ini")
+            }
+            if (loading) androidx.compose.material3.LinearProgressIndicator(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), color = Violet)
+            message?.let { androidx.compose.material3.Text(it, color = Aqua, fontSize = 10.sp, lineHeight = 15.sp) }
+            error?.let { androidx.compose.material3.Text(it, color = Rose, fontSize = 10.sp, lineHeight = 15.sp) }
+            if (devices.isEmpty() && !loading) {
+                androidx.compose.material3.Text("Belum ada perangkat yang terdaftar.", color = Muted, fontSize = 11.sp)
+            }
+            devices.forEach { device ->
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                        .background(Panel2, androidx.compose.foundation.shape.RoundedCornerShape(13.dp))
+                        .padding(12.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                ) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.Text(device.device_name, color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = androidx.compose.ui.Modifier.weight(1f))
+                        androidx.compose.material3.Text(
+                            if (device.state == "revoked") "DICABUT" else "PENDING",
+                            color = if (device.state == "revoked") Rose else Violet,
+                            fontSize = 8.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                        )
+                    }
+                    androidx.compose.material3.Text(device.key_fingerprint, color = Muted, fontSize = 8.sp, lineHeight = 12.sp)
+                }
+            }
+        }
+    }
+}
