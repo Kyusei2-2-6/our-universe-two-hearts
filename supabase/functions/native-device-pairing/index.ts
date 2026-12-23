@@ -93,6 +93,34 @@ async function verifyDeviceSignature(publicKeyBase64: string, transcript: Uint8A
 function failIf(error: any) { if (error) throw error; }
 function expired(session: any): boolean { return new Date(session.expires_at).getTime() <= Date.now(); }
 
+async function finalizeIfComplete(admin: any, session: any) {
+  if (session.state === 'paired') return session;
+  if (session.state !== 'awaiting_proofs' || !session.initiator_signature || !session.target_signature) return session;
+  const first = session.initiator_device_id < session.target_device_id;
+  const pair = {
+    universe_id: session.universe_id,
+    device_a_id: first ? session.initiator_device_id : session.target_device_id,
+    device_b_id: first ? session.target_device_id : session.initiator_device_id,
+    user_a_id: first ? session.initiator_user_id : session.target_user_id,
+    user_b_id: first ? session.target_user_id : session.initiator_user_id,
+    session_id: session.id,
+    state: 'active',
+    paired_at: new Date().toISOString(),
+    revoked_at: null
+  };
+  const { error: pairError } = await admin.from('remote_device_pairs')
+    .upsert(pair, { onConflict: 'device_a_id,device_b_id' });
+  failIf(pairError);
+  const { error: stateError } = await admin.from('remote_device_pairing_sessions')
+    .update({ state: 'paired', paired_at: new Date().toISOString() })
+    .eq('id', session.id).eq('state', 'awaiting_proofs');
+  failIf(stateError);
+  const { data: completed, error: readError } = await admin.from('remote_device_pairing_sessions')
+    .select('*').eq('id', session.id).single();
+  failIf(readError);
+  return completed;
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -163,7 +191,7 @@ Deno.serve(async request => {
         await admin.from('remote_device_pairing_sessions').update({ state: 'expired' }).eq('id', session.id);
         return json({ error: 'Sesi pairing kedaluwarsa. Buat sesi baru.' }, 410);
       }
-      if (action === 'status') return json({ session });
+      if (action === 'status') {\n        const completed = await finalizeIfComplete(admin, session);\n        return json({ session: completed, paired: completed.state === 'paired' });\n      }
 
       const deviceId = String(body.device_id || '');
       const isInitiator = deviceId === session.initiator_device_id && user.id === session.initiator_user_id;
@@ -207,29 +235,9 @@ Deno.serve(async request => {
         failIf(proofError);
         const { data: latest, error: latestError } = await admin.from('remote_device_pairing_sessions').select('*').eq('id', session.id).single();
         failIf(latestError);
-        if (latest.initiator_signature && latest.target_signature) {
-          const first = latest.initiator_device_id < latest.target_device_id;
-          const pair = {
-            universe_id: latest.universe_id,
-            device_a_id: first ? latest.initiator_device_id : latest.target_device_id,
-            device_b_id: first ? latest.target_device_id : latest.initiator_device_id,
-            user_a_id: first ? latest.initiator_user_id : latest.target_user_id,
-            user_b_id: first ? latest.target_user_id : latest.initiator_user_id,
-            session_id: latest.id,
-            state: 'active',
-            paired_at: new Date().toISOString(),
-            revoked_at: null
-          };
-          const { error: pairError } = await admin.from('remote_device_pairs')
-            .upsert(pair, { onConflict: 'device_a_id,device_b_id' });
-          failIf(pairError);
-          const { error: stateError } = await admin.from('remote_device_pairing_sessions')
-            .update({ state: 'paired', paired_at: new Date().toISOString() }).eq('id', latest.id);
-          failIf(stateError);
-          const { data: completed } = await admin.from('remote_device_pairing_sessions').select('*').eq('id', latest.id).single();
-          return json({ paired: true, session: completed });
-        }
-        return json({ paired: false, session: latest });
+        const completed = await finalizeIfComplete(admin, latest);
+        return json({ paired: completed.state === 'paired', session: completed });
+
       }
     }
 
