@@ -1,0 +1,144 @@
+package com.ouruniverse.twohearts
+
+import android.util.Base64
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Authenticated native client for the server-verified device-pairing Edge Function.
+ * All requests use the current Supabase access token and the public app key.
+ * No service-role credential is present in the Android application.
+ */
+internal object NativeRemotePairingApi {
+    private const val FUNCTION_NAME = "native-device-pairing"
+    private const val DOMAIN = "Deyandary/native-device-pairing/v1"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun accessToken(): String {
+        val authenticated = DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated
+            ?: error("Masuk ke Deyandary terlebih dahulu.")
+        return authenticated.session.accessToken
+    }
+
+    private suspend fun invoke(payload: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        check(DeyandaryBackend.isConfigured()) { "Konfigurasi Supabase belum tersedia." }
+        val connection = (URL(
+            "${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/$FUNCTION_NAME"
+        ).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer ${accessToken()}")
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { stream ->
+                stream.write(payload.toString().toByteArray(Charsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val responseText = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = runCatching { json.parseToJsonElement(responseText).jsonObject }
+                .getOrElse { error("Respons pairing server tidak valid (HTTP $status).") }
+            if (status !in 200..299) {
+                error(response["error"]?.jsonPrimitive?.content ?: "Pairing gagal (HTTP $status).")
+            }
+            response
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun begin(deviceId: String, targetDeviceId: String): JsonObject =
+        invoke(buildJsonObject {
+            put("action", "begin")
+            put("device_id", deviceId)
+            put("target_device_id", targetDeviceId)
+        }).getValue("session").jsonObject
+
+    suspend fun listPending(deviceId: String): List<JsonObject> =
+        invoke(buildJsonObject {
+            put("action", "list_pending")
+            put("device_id", deviceId)
+        })["sessions"]?.let { element ->
+            (element as? JsonArray)?.map { it.jsonObject }
+        }.orEmpty()
+
+    suspend fun publishEphemeral(
+        sessionId: String,
+        deviceId: String,
+        ephemeralPublicKey: String
+    ): JsonObject = invoke(buildJsonObject {
+        put("action", "publish_ephemeral")
+        put("session_id", sessionId)
+        put("device_id", deviceId)
+        put("ephemeral_public_key", ephemeralPublicKey)
+    }).getValue("session").jsonObject
+
+    suspend fun prove(sessionId: String, deviceId: String, signature: ByteArray): JsonObject {
+        val encodedSignature = Base64.encodeToString(
+            signature,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return invoke(buildJsonObject {
+            put("action", "prove")
+            put("session_id", sessionId)
+            put("device_id", deviceId)
+            put("signature", encodedSignature)
+        })
+    }
+
+    suspend fun status(sessionId: String): JsonObject =
+        invoke(buildJsonObject {
+            put("action", "status")
+            put("session_id", sessionId)
+        }).getValue("session").jsonObject
+
+    suspend fun revokePair(pairId: String) {
+        invoke(buildJsonObject {
+            put("action", "revoke_pair")
+            put("pair_id", pairId)
+        })
+    }
+
+    /**
+     * Must remain byte-for-byte identical to transcriptFor() in the Edge Function.
+     * The transcript binds session identity, both accounts/devices, both nonces,
+     * both ephemeral keys, and the exact server-issued expiry.
+     */
+    fun canonicalTranscript(session: JsonObject): ByteArray {
+        fun field(name: String) = session[name]?.jsonPrimitive?.content
+            ?: error("Data pairing $name belum tersedia.")
+        val fields = listOf(
+            DOMAIN,
+            field("id"),
+            field("universe_id"),
+            field("initiator_device_id"),
+            field("target_device_id"),
+            field("initiator_user_id"),
+            field("target_user_id"),
+            field("initiator_nonce"),
+            field("target_nonce"),
+            field("initiator_ephemeral_key"),
+            field("target_ephemeral_key"),
+            field("expires_at")
+        )
+        return buildJsonArray {
+            fields.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+        }.toString().toByteArray(Charsets.UTF_8)
+    }
+}
