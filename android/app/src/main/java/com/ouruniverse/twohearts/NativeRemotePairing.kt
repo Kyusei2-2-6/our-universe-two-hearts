@@ -49,17 +49,17 @@ internal fun NativeRemotePairingCard() {
     var ownDevice by remember { mutableStateOf<NativeRemoteDeviceEnrollment?>(null) }
     var loading by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         scope.launch {
             loading = true
-            error = null
+            errorMessage = null
             try {
                 val authenticated = DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated
-                    ?: error("Masuk ke Deyandary terlebih dahulu.")
-                val userId = authenticated.session.user?.id ?: error("Akun tidak ditemukan.")
+                    ?: kotlin.error("Masuk ke Deyandary terlebih dahulu.")
+                val userId = authenticated.session.user?.id ?: kotlin.error("Akun tidak ditemukan.")
                 val identity = NativeDeviceIdentity.getOrCreate()
                 devices = NativeRemoteDeviceRegistry.listUniverseDevices()
                 ownDevice = devices.firstOrNull {
@@ -68,7 +68,7 @@ internal fun NativeRemotePairingCard() {
                 val own = ownDevice
                 pending = if (own != null) NativeRemotePairingApi.listPending(own.id) else emptyList()
             } catch (e: Exception) {
-                error = e.message ?: "Data pairing belum dapat dimuat."
+                errorMessage = e.message ?: "Data pairing belum dapat dimuat."
             } finally {
                 loading = false
             }
@@ -76,10 +76,10 @@ internal fun NativeRemotePairingCard() {
     }
 
     fun startPair(target: NativeRemoteDeviceEnrollment) {
-        val own = ownDevice ?: run { error = "Daftarkan HP ini terlebih dahulu."; return }
+        val own = ownDevice ?: run { errorMessage = "Daftarkan HP ini terlebih dahulu."; return }
         scope.launch {
             busyId = target.id
-            error = null
+            errorMessage = null
             message = null
             try {
                 val session = NativeRemotePairingApi.begin(own.id, target.id)
@@ -93,7 +93,7 @@ internal fun NativeRemotePairingCard() {
                 message = "Permintaan pairing dikirim. Terima dari HP pasangan dalam 5 menit."
                 refresh()
             } catch (e: Exception) {
-                error = e.message ?: "Tidak dapat memulai pairing."
+                errorMessage = e.message ?: "Tidak dapat memulai pairing."
             } finally {
                 busyId = null
             }
@@ -101,11 +101,11 @@ internal fun NativeRemotePairingCard() {
     }
 
     fun acceptPair(session: JsonObject) {
-        val own = ownDevice ?: run { error = "Daftarkan HP ini terlebih dahulu."; return }
+        val own = ownDevice ?: run { errorMessage = "Daftarkan HP ini terlebih dahulu."; return }
         val sessionId = session["id"]?.jsonPrimitive?.content ?: return
         scope.launch {
             busyId = sessionId
-            error = null
+            errorMessage = null
             message = null
             try {
                 val ephemeral = NativeRemoteSessionCrypto.createEphemeralKeyPair()
@@ -118,7 +118,7 @@ internal fun NativeRemotePairingCard() {
                 refresh()
             } catch (e: Exception) {
                 ephemeralKeys.remove(sessionId)
-                error = e.message ?: "Tidak dapat menerima pairing."
+                errorMessage = e.message ?: "Tidak dapat menerima pairing."
             } finally {
                 busyId = null
             }
@@ -134,11 +134,11 @@ internal fun NativeRemotePairingCard() {
                 var session = NativeRemotePairingApi.status(sessionId)
                 val state = session["state"]?.jsonPrimitive?.content
                 if (state == "awaiting_proofs" && ephemeralKeys.containsKey(sessionId) && submittedProofs[sessionId] != true) {
-                    submittedProofs[sessionId] = true
                     val signature = NativeRemoteSessionCrypto.signTranscript(
                         NativeRemotePairingApi.canonicalTranscript(session)
                     )
                     val result = NativeRemotePairingApi.prove(sessionId, own.id, signature)
+                    submittedProofs[sessionId] = true
                     if (result["paired"]?.jsonPrimitive?.content == "true") {
                         message = "Kedua HP berhasil diverifikasi. Pairing aman sudah aktif."
                         ephemeralKeys.remove(sessionId)
@@ -147,7 +147,7 @@ internal fun NativeRemotePairingCard() {
                     session = NativeRemotePairingApi.status(sessionId)
                 }
                 activeSessions[sessionId] = session
-                if (session["state"]?.jsonPrimitive?.content in listOf("paired", "expired", "revoked")) {
+                if ((session["state"]?.jsonPrimitive?.content ?: "") in listOf("paired", "expired", "revoked")) {
                     if (session["state"]?.jsonPrimitive?.content != "paired") {
                         ephemeralKeys.remove(sessionId)
                         submittedProofs.remove(sessionId)
@@ -255,7 +255,7 @@ internal fun NativeRemotePairingCard() {
             }
 
             message?.let { Text(it, color = Aqua, fontSize = 10.sp, lineHeight = 15.sp) }
-            error?.let { Text(it, color = Rose, fontSize = 10.sp, lineHeight = 15.sp) }
+            errorMessage?.let { Text(it, color = Rose, fontSize = 10.sp, lineHeight = 15.sp) }
             OutlinedButton(
                 onClick = { refresh() },
                 enabled = !loading && busyId == null,
