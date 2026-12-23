@@ -143,7 +143,13 @@ internal class NativeWebRtcPeer(
                 }
                 val bytes = ByteArray(source.remaining())
                 source.get(bytes)
-                listener.onBinaryMessage(bytes)
+                try {
+                    listener.onBinaryMessage(bytes)
+                } finally {
+                    // The coordinator consumes the encrypted frame synchronously.
+                    // Clear this transport-owned copy as soon as delivery returns.
+                    bytes.fill(0)
+                }
             }
         })
     }
