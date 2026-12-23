@@ -258,7 +258,7 @@ class NativeRemoteAgentService : Service() {
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
 
-        fun setFileTransferListener(listener: NativeRemoteFileTransferProtocol.Listener?) {
+        internal fun setFileTransferListener(listener: NativeRemoteFileTransferProtocol.Listener?) {
             fileTransferUiListener = listener
         }
 
