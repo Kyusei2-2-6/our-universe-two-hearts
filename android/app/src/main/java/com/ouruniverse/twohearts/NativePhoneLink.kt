@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -158,6 +161,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         NativeRemoteSharedFolderCard()
         NativeRemoteFileManagerCard()
         NativeRemoteScreenShareCard()
+        NativeRemoteControlConsentCard()
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
@@ -479,6 +483,8 @@ private fun NativeRemoteScreenShareCard() {
     var screenImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var frameSize by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var controlStatus by remember { mutableStateOf<String?>(null) }
+    var textToSend by remember { mutableStateOf("") }
     val connected = connectionStatus.startsWith("Koneksi P2P aktif")
 
     val captureLauncher = rememberLauncherForActivityResult(
@@ -549,14 +555,90 @@ private fun NativeRemoteScreenShareCard() {
                     Image(
                         bitmap = screenImage!!,
                         contentDescription = "Tampilan layar perangkat pasangan",
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(screenImage!!.width.toFloat() / screenImage!!.height.toFloat())
+                            .heightIn(max = 420.dp)
+                            .pointerInput(screenImage) {
+                                detectTapGestures { offset ->
+                                    val x = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    val y = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    controlStatus = if (NativeRemoteAgentService.sendRemoteTap(x, y)) {
+                                        "Tap dikirim ke perangkat pasangan."
+                                    } else {
+                                        "Perintah belum terkirim. Pastikan izin remote control aktif di HP pasangan."
+                                    }
+                                }
+                            },
                         contentScale = ContentScale.Fit
                     )
-                    frameSize?.let { Text("Frame masuk · $it", color = Aqua, fontSize = 9.sp) }
+                    frameSize?.let { Text("Frame masuk · $it · ketuk layar untuk tap remote", color = Aqua, fontSize = 9.sp) }
                 }
                 else -> Text("Belum ada frame layar dari perangkat pasangan.", color = Muted, fontSize = 10.sp)
             }
             if (connected) {
+                Text("KONTROL PERANGKAT PASANGAN", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "Back" to { NativeRemoteAgentService.sendRemoteBack() },
+                        "Home" to { NativeRemoteAgentService.sendRemoteHome() },
+                        "Recent" to { NativeRemoteAgentService.sendRemoteRecents() }
+                    ).forEach { (label, action) ->
+                        OutlinedButton(
+                            onClick = {
+                                controlStatus = if (action()) "$label dikirim." else "Perintah gagal dikirim."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(label, fontSize = 9.sp, color = Aqua) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "←" to floatArrayOf(0.75f, 0.5f, 0.25f, 0.5f),
+                        "↑" to floatArrayOf(0.5f, 0.75f, 0.5f, 0.25f),
+                        "↓" to floatArrayOf(0.5f, 0.25f, 0.5f, 0.75f),
+                        "→" to floatArrayOf(0.25f, 0.5f, 0.75f, 0.5f)
+                    ).forEach { (label, points) ->
+                        OutlinedButton(
+                            onClick = {
+                                controlStatus = if (NativeRemoteAgentService.sendRemoteSwipe(
+                                    points[0], points[1], points[2], points[3]
+                                )) "Swipe $label dikirim." else "Swipe gagal dikirim."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(label, fontSize = 13.sp, color = Aqua) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = textToSend,
+                        onValueChange = { if (it.length <= 500) textToSend = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Kirim teks ke kolom aktif", fontSize = 9.sp) }
+                    )
+                    Button(
+                        onClick = {
+                            controlStatus = if (NativeRemoteAgentService.sendRemoteText(textToSend)) {
+                                textToSend = ""
+                                "Teks dikirim."
+                            } else "Teks gagal dikirim."
+                        },
+                        enabled = textToSend.isNotEmpty()
+                    ) { Text("Kirim", fontSize = 9.sp) }
+                }
+                controlStatus?.let { Text(it, color = Aqua, fontSize = 9.sp) }
+
                 Button(
                     onClick = {
                         if (isSharing) {
@@ -578,6 +660,82 @@ private fun NativeRemoteScreenShareCard() {
                 Text("Sambungkan kedua HP terlebih dahulu untuk mengaktifkan live screen.", color = Muted, fontSize = 10.sp)
             }
             error?.let { Text(it, color = Rose, fontSize = 9.sp, lineHeight = 14.sp) }
+        }
+    }
+}
+
+
+@Composable
+private fun NativeRemoteControlConsentCard() {
+    val context = LocalContext.current
+    var accessibilityAvailable by remember { mutableStateOf(NativeRemoteControlAccessibilityService.isAvailable()) }
+    var screenSharing by remember { mutableStateOf(NativeRemoteAgentService.isScreenSharing) }
+    var allowed by remember { mutableStateOf(NativeRemoteAgentService.remoteControlAllowed) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            accessibilityAvailable = NativeRemoteControlAccessibilityService.isAvailable()
+            screenSharing = NativeRemoteAgentService.isScreenSharing
+            allowed = NativeRemoteAgentService.remoteControlAllowed
+            if (!accessibilityAvailable && allowed) {
+                NativeRemoteAgentService.setRemoteControlAllowed(false)
+                allowed = false
+            }
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("IZIN REMOTE CONTROL", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+            Text("Persetujuan pemilik perangkat", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Kontrol hanya dapat dilakukan setelah AccessibilityService diaktifkan sendiri oleh pemilik, layar sedang dibagikan, dan sakelar izin sesi ini dinyalakan.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("AccessibilityService", color = Color.White, fontSize = 11.sp)
+                    Text(
+                        if (accessibilityAvailable) "Aktif di Android" else "Belum diaktifkan",
+                        color = if (accessibilityAvailable) Aqua else Rose,
+                        fontSize = 9.sp
+                    )
+                }
+                if (!accessibilityAvailable) {
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }) { Text("Buka pengaturan", color = Aqua, fontSize = 9.sp) }
+                }
+            }
+            Divider(color = Panel2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Izinkan kontrol untuk sesi ini", color = Color.White, fontSize = 11.sp)
+                    Text(
+                        if (!screenSharing) "Bagikan layar terlebih dahulu"
+                        else if (!accessibilityAvailable) "Aktifkan AccessibilityService terlebih dahulu"
+                        else "Izin akan mati saat layar/agent dihentikan",
+                        color = Muted, fontSize = 9.sp
+                    )
+                }
+                Switch(
+                    checked = allowed,
+                    onCheckedChange = { enabled ->
+                        val accepted = NativeRemoteAgentService.setRemoteControlAllowed(enabled)
+                        allowed = accepted
+                        status = if (accepted) "Remote control diizinkan untuk sesi ini."
+                        else if (enabled) "Syarat izin belum terpenuhi." else "Remote control dinonaktifkan."
+                    },
+                    enabled = screenSharing && accessibilityAvailable
+                )
+            }
+            status?.let { Text(it, color = if (allowed) Aqua else Muted, fontSize = 9.sp) }
         }
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_remote_accessibility_label">Deyandary Remote Control</string>
+    <string name="native_remote_accessibility_description">Mengizinkan kontrol jarak jauh hanya saat pemilik mengaktifkan persetujuan sesi di Deyandary dan koneksi perangkat terenkripsi sedang aktif.</string>
+</resources>

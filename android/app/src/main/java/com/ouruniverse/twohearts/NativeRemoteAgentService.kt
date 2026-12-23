@@ -61,6 +61,7 @@ class NativeRemoteAgentService : Service() {
     @Volatile private var captureThread: HandlerThread? = null
     @Volatile private var lastScreenFrameAt = 0L
     @Volatile private var screenFrameSequence = 0L
+    @Volatile private var lastControlActionAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -200,6 +201,7 @@ class NativeRemoteAgentService : Service() {
                         override fun onFailure(message: String) {
                             stopScreenCaptureInternal()
                             transferBridge.close()
+                            if (activeCoordinator === coordinatorRef) activeCoordinator = null
                             if (fileTransfer === transferBridge) fileTransfer = null
                             if (activeFileTransfer === transferBridge) activeFileTransfer = null
                             updateNotification("Remote Access gagal: ${message.take(100)}")
@@ -207,6 +209,7 @@ class NativeRemoteAgentService : Service() {
                     }
                 )
                 coordinatorRef = next
+                activeCoordinator = next
                 fileTransfer = transferBridge
                 activeFileTransfer = transferBridge
                 coordinator = next
@@ -244,6 +247,7 @@ class NativeRemoteAgentService : Service() {
         activeFileTransfer = null
         coordinator?.close()
         coordinator = null
+        activeCoordinator = null
         if (clearSavedPair) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DEVICE_ID)
@@ -392,6 +396,10 @@ class NativeRemoteAgentService : Service() {
         val type = runCatching {
             Json.parseToJsonElement(plaintext.decodeToString()).jsonObject["type"]?.jsonPrimitive?.content
         }.getOrNull()
+        if (type?.startsWith("control.") == true) {
+            handleRemoteControl(plaintext)
+            return
+        }
         if (type != "screen.frame") {
             transferBridge.onMessage(plaintext)
             return
@@ -418,8 +426,46 @@ class NativeRemoteAgentService : Service() {
         }
     }
 
+    private fun handleRemoteControl(plaintext: ByteArray) {
+        if (!remoteControlAllowed || !isScreenSharing || !NativeRemoteControlAccessibilityService.isAvailable()) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastControlActionAt < CONTROL_ACTION_INTERVAL_MS) return
+        lastControlActionAt = now
+        runCatching {
+            val message = Json.parseToJsonElement(plaintext.decodeToString()).jsonObject
+            fun coordinate(key: String): Float =
+                message[key]?.jsonPrimitive?.content?.toFloatOrNull()
+                    ?.takeIf { it.isFinite() && it in 0f..1f }
+                    ?: error("Koordinat remote control tidak valid.")
+            when (message["type"]?.jsonPrimitive?.content) {
+                "control.tap" -> NativeRemoteControlAccessibilityService.tap(
+                    coordinate("x"), coordinate("y")
+                )
+                "control.swipe" -> NativeRemoteControlAccessibilityService.swipe(
+                    coordinate("start_x"),
+                    coordinate("start_y"),
+                    coordinate("end_x"),
+                    coordinate("end_y"),
+                    message["duration_ms"]?.jsonPrimitive?.content?.toLongOrNull() ?: 300L
+                )
+                "control.back" -> NativeRemoteControlAccessibilityService.back()
+                "control.home" -> NativeRemoteControlAccessibilityService.home()
+                "control.recents" -> NativeRemoteControlAccessibilityService.recents()
+                "control.text" -> {
+                    val value = message["text"]?.jsonPrimitive?.content.orEmpty()
+                    require(value.length <= 500) { "Teks remote terlalu panjang." }
+                    NativeRemoteControlAccessibilityService.setFocusedText(value)
+                }
+                else -> error("Perintah remote control tidak dikenal.")
+            }
+        }.onFailure {
+            updateNotification("Perintah remote control ditolak", updateConnectionStatus = false)
+        }
+    }
+
     private fun stopScreenCaptureInternal(stopProjection: Boolean = true) {
         isScreenSharing = false
+        remoteControlAllowed = false
         val projection = mediaProjection
         mediaProjection = null
         virtualDisplay?.release()
@@ -494,6 +540,7 @@ class NativeRemoteAgentService : Service() {
         private const val MAX_SCREEN_HEIGHT = 1600
         private const val SCREEN_JPEG_QUALITY = 45
         private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
+        private const val CONTROL_ACTION_INTERVAL_MS = 40L
 
         @Volatile
         var isRunning: Boolean = false
@@ -509,6 +556,51 @@ class NativeRemoteAgentService : Service() {
 
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
+        @Volatile private var activeCoordinator: NativeRemoteConnectionCoordinator? = null
+        @Volatile var remoteControlAllowed: Boolean = false
+            private set
+
+        fun setRemoteControlAllowed(allowed: Boolean): Boolean {
+            remoteControlAllowed = allowed && isScreenSharing && NativeRemoteControlAccessibilityService.isAvailable()
+            return remoteControlAllowed
+        }
+
+        private fun sendControl(message: kotlinx.serialization.json.JsonObject): Boolean {
+            if (!connectionStatus.startsWith("Koneksi P2P aktif")) return false
+            val bytes = message.toString().toByteArray(Charsets.UTF_8)
+            return try {
+                activeCoordinator?.send(bytes) == true
+            } finally {
+                bytes.fill(0)
+            }
+        }
+
+        fun sendRemoteTap(x: Float, y: Float): Boolean = sendControl(buildJsonObject {
+            put("type", "control.tap")
+            put("x", x)
+            put("y", y)
+        })
+
+        fun sendRemoteSwipe(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 300L): Boolean =
+            sendControl(buildJsonObject {
+                put("type", "control.swipe")
+                put("start_x", startX)
+                put("start_y", startY)
+                put("end_x", endX)
+                put("end_y", endY)
+                put("duration_ms", durationMs.coerceIn(100L, 1200L))
+            })
+
+        fun sendRemoteBack(): Boolean = sendControl(buildJsonObject { put("type", "control.back") })
+        fun sendRemoteHome(): Boolean = sendControl(buildJsonObject { put("type", "control.home") })
+        fun sendRemoteRecents(): Boolean = sendControl(buildJsonObject { put("type", "control.recents") })
+        fun sendRemoteText(text: String): Boolean {
+            if (text.length > 500) return false
+            return sendControl(buildJsonObject {
+                put("type", "control.text")
+                put("text", text)
+            })
+        }
         @Volatile private var screenFrameUiListener: ScreenFrameListener? = null
 
         internal fun setScreenFrameListener(listener: ScreenFrameListener?) {
