@@ -203,7 +203,7 @@ internal class NativeRemoteConnectionCoordinator(
 
     private suspend fun pollSignaling() {
         while (scope.isActive && !closed.get()) {
-            val signals = NativeRemoteSignalingApi.poll(deviceId)
+            val signals = NativeRemoteSignalingApi.poll(deviceId, pairId)
             val acknowledged = mutableListOf<String>()
             for (signal in signals) {
                 val signalId = signal["id"]?.jsonPrimitive?.contentOrNull ?: continue
