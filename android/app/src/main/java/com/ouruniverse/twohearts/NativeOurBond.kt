@@ -137,8 +137,13 @@ internal fun NativeOurBondScreen(onBack: () -> Unit) {
                 TextButton(onClick = { scope.launch { load() } }) { Text("Coba lagi", color = Violet) }
             }
             else -> {
-                val statsUniverseId = universeId\n                val statsUserId = userId\n                if (statsUniverseId != null && statsUserId != null) {\n                    NativeRelationshipStatsSection(universeId = statsUniverseId, userId = statsUserId)\n                }
-\n                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel2)) {
+                val statsUniverseId = universeId
+                val statsUserId = userId
+                if (statsUniverseId != null && statsUserId != null) {
+                    NativeRelationshipStatsSection(universeId = statsUniverseId, userId = statsUserId)
+                }
+
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel2)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("RELATIONSHIP JOURNEY", color = Violet, fontSize = 9.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
                         Text(if (daysTogether != null) daysTogether.toString() else "—", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Bold)
