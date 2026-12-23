@@ -135,6 +135,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         }
 
         NativeRemoteDeviceRegistryCard()
+        NativeRemotePairingCard()
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
