@@ -254,6 +254,10 @@ internal class NativeRemoteFileTransferProtocol(
 
     private suspend fun handleDownloadBegin(message: JsonObject) {
         val transferId = field(message, "transfer_id")
+        if (incoming.containsKey(transferId)) {
+            sendError(transferId, "ID transfer duplikat.")
+            return
+        }
         val name = safeFileName(field(message, "name"))
         val size = message["size_bytes"]?.jsonPrimitive?.longOrNull
             ?: error("Ukuran file download tidak valid.")
@@ -278,15 +282,16 @@ internal class NativeRemoteFileTransferProtocol(
                 NativeRemoteFileAccess.delete(appContext, destination)
                 error("File tujuan download tidak dapat dibuka.")
             }
-        check(incoming.putIfAbsent(transferId, IncomingTransfer(output, destination, size)) == null) {
-            output.close()
-            "ID transfer duplikat."
-        }
+        incoming[transferId] = IncomingTransfer(output, destination, size)
         listener.onTransferStatus(transferId, "Menerima file ke $destination…")
     }
 
     private suspend fun handleUploadBegin(message: JsonObject) {
         val transferId = field(message, "transfer_id")
+        if (incoming.containsKey(transferId)) {
+            sendError(transferId, "ID transfer duplikat.")
+            return
+        }
         val path = field(message, "path")
         val size = message["size_bytes"]?.jsonPrimitive?.longOrNull
             ?: error("Ukuran file upload tidak valid.")
@@ -300,11 +305,7 @@ internal class NativeRemoteFileTransferProtocol(
                 NativeRemoteFileAccess.delete(appContext, path)
                 error("File tujuan tidak dapat dibuka.")
             }
-        val transfer = IncomingTransfer(output, path, size)
-        check(incoming.putIfAbsent(transferId, transfer) == null) {
-            output.close()
-            "ID transfer duplikat."
-        }
+        incoming[transferId] = IncomingTransfer(output, path, size)
         listener.onTransferStatus(transferId, "Menerima file…")
     }
 
