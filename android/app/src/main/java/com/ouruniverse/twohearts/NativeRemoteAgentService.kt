@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -28,6 +29,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class NativeRemoteAgentService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
+    @Volatile private var connectJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -75,9 +77,11 @@ class NativeRemoteAgentService : Service() {
             updateNotification("Identitas perangkat atau pairing tidak valid")
             return
         }
-        serviceScope.launch {
+        connectJob?.cancel()
+        connectJob = serviceScope.launch {
             try {
-                disconnectInternal(clearSavedPair = false)
+                coordinator?.close()
+                coordinator = null
                 val pair = NativeRemotePairingApi.listActivePairs(deviceId)
                     .firstOrNull { it["id"]?.jsonPrimitive?.content == pairId }
                     ?: error("Pairing tidak aktif atau sudah dicabut.")
@@ -147,6 +151,8 @@ class NativeRemoteAgentService : Service() {
     }
 
     private fun disconnectInternal(clearSavedPair: Boolean) {
+        connectJob?.cancel()
+        connectJob = null
         coordinator?.close()
         coordinator = null
         if (clearSavedPair) {
