@@ -104,7 +104,10 @@ internal class NativeRemoteConnectionCoordinator(
 
     private suspend fun prepareAuthenticatedTransport() {
         val activePairs = NativeRemotePairingApi.listActivePairs(deviceId)
-        check(activePairs.any { it["id"]?.jsonPrimitive?.contentOrNull == pairId }) {
+        check(activePairs.any {
+            it["id"]?.jsonPrimitive?.contentOrNull == pairId &&
+                it["session_id"]?.jsonPrimitive?.contentOrNull == sessionId
+        }) {
             "Pairing sudah tidak aktif atau akses perangkat telah dicabut."
         }
 
@@ -226,7 +229,10 @@ internal class NativeRemoteConnectionCoordinator(
                 lastAuthorizationCheckAt = now
                 try {
                     val activePairStillExists = NativeRemotePairingApi.listActivePairs(deviceId)
-                        .any { it["id"]?.jsonPrimitive?.contentOrNull == pairId }
+                        .any {
+                            it["id"]?.jsonPrimitive?.contentOrNull == pairId &&
+                                it["session_id"]?.jsonPrimitive?.contentOrNull == sessionId
+                        }
                     if (!activePairStillExists) {
                         fail("Akses remote dicabut atau keanggotaan Universe berubah.")
                         return
