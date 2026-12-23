@@ -96,7 +96,7 @@ internal class NativeRemoteConnectionCoordinator(
         }
         val channel = secureChannel ?: return false
         val encrypted = channel.seal(plaintext)
-        val accepted = peer?.send(encrypted) == true
+        val accepted = runCatching { peer?.send(encrypted) == true }.getOrDefault(false)
         if (!accepted) channel.rollbackLastSeal()
         return accepted
     }
