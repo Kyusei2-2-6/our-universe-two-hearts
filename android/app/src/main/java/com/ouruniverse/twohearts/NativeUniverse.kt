@@ -63,7 +63,7 @@ internal object NativeUniverseRepository {
 }
 
 @Composable
-internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit) {
+internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit, onPlanets: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableStateOf<List<NativeUniverseMember>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -117,7 +117,7 @@ internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit
                 }
             }
             Button(onClick = { refresh() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Perbarui status") }
-            UniverseFeatureCatalog(onGame = onGame, onCalendar = onCalendar, onCollection = onCollection, onCreateType = onCreateType, onMusic = onMusic, onDailyQuestion = onDailyQuestion, onSecretRoom = onSecretRoom, onCoupleConnect = onCoupleConnect, onOurBond = onOurBond, onPhoneLink = onPhoneLink, onLocation = onLocation, onTimeline = onTimeline, onTimeCapsules = onTimeCapsules, onSkyTonight = onSkyTonight)
+            UniverseFeatureCatalog(onGame = onGame, onCalendar = onCalendar, onCollection = onCollection, onCreateType = onCreateType, onMusic = onMusic, onDailyQuestion = onDailyQuestion, onSecretRoom = onSecretRoom, onCoupleConnect = onCoupleConnect, onOurBond = onOurBond, onPhoneLink = onPhoneLink, onLocation = onLocation, onTimeline = onTimeline, onTimeCapsules = onTimeCapsules, onSkyTonight = onSkyTonight, onPlanets = onPlanets)
         } else {
             Text("Belum ada Universe yang terhubung ke akun ini.", color = Muted, fontSize = 12.sp)
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
@@ -178,7 +178,7 @@ private fun UniverseField(value: String, onValueChange: (String) -> Unit, label:
 
 
 @Composable
-private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit) {
+private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit, onPlanets: () -> Unit) {
     data class Feature(val title: String, val emoji: String, val description: String, val available: Boolean = false, val gameId: String? = null, val calendar: Boolean = false)
     data class Room(val title: String, val subtitle: String, val features: List<Feature>)
 
@@ -211,7 +211,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
         Room("Tools & Universe", "Pengelolaan ruang dan alat pendamping kalian.", listOf(
             Feature("Our Bond", "💗", "Statistik perjalanan kalian", true),
             Feature("Phone Link", "📱", "Pusat koneksi dua HP", true),
-            Feature("Planets", "🪐", "Ruang tematik kalian"),
+            Feature("Planets", "🪐", "Ruang tematik kalian", true),
             Feature("Cosmic Scanner", "🔭", "Jelajahi semesta"),
             Feature("Files", "📁", "Berkas Universe"),
             Feature("Search", "🔎", "Cari isi Universe"),
@@ -230,6 +230,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
             feature.title == "Timeline" -> onTimeline()
             feature.title == "Time Capsules" -> onTimeCapsules()
             feature.title == "Sky Tonight" -> onSkyTonight()
+            feature.title == "Planets" -> onPlanets()
             feature.calendar -> onCalendar()
             feature.title == "Memories" -> onCollection("memory")
             feature.title == "Gallery" -> onCollection("gallery")
