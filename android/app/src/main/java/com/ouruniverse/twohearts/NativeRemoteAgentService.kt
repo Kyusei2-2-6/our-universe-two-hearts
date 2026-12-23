@@ -3,12 +3,28 @@ package com.ouruniverse.twohearts
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.Activity
+import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +33,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * User-started foreground agent that can keep a verified native P2P session alive
@@ -31,6 +50,12 @@ class NativeRemoteAgentService : Service() {
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
     @Volatile private var fileTransfer: NativeRemoteFileTransferProtocol? = null
     @Volatile private var connectJob: Job? = null
+    @Volatile private var mediaProjection: MediaProjection? = null
+    @Volatile private var virtualDisplay: VirtualDisplay? = null
+    @Volatile private var imageReader: ImageReader? = null
+    @Volatile private var captureThread: HandlerThread? = null
+    @Volatile private var lastScreenFrameAt = 0L
+    @Volatile private var screenFrameSequence = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -40,7 +65,32 @@ class NativeRemoteAgentService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_START_SCREEN -> {
+                val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+                val data = if (Build.VERSION.SDK_INT >= 33) {
+                    intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent?.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceCompat.startForeground(
+                        this, NOTIFICATION_ID, buildNotification("Memulai berbagi layar…"),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, buildNotification("Memulai berbagi layar…"))
+                }
+                startScreenCaptureInternal(resultCode, data)
+                return START_STICKY
+            }
+            ACTION_STOP_SCREEN -> {
+                stopScreenCaptureInternal()
+                updateNotification("Berbagi layar dihentikan")
+                return START_STICKY
+            }
             ACTION_STOP -> {
+                stopScreenCaptureInternal()
                 disconnectInternal(clearSavedPair = true)
                 isRunning = false
                 connectionStatus = "Agent nonaktif"
@@ -49,6 +99,7 @@ class NativeRemoteAgentService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_DISCONNECT -> {
+                stopScreenCaptureInternal()
                 disconnectInternal(clearSavedPair = true)
                 updateNotification("Agent aktif · tidak ada koneksi remote")
                 return START_STICKY
@@ -138,10 +189,11 @@ class NativeRemoteAgentService : Service() {
                         }
 
                         override fun onMessage(plaintext: ByteArray) {
-                            transferBridge.onMessage(plaintext)
+                            routeIncomingPayload(plaintext, transferBridge)
                         }
 
                         override fun onFailure(message: String) {
+                            stopScreenCaptureInternal()
                             transferBridge.close()
                             if (fileTransfer === transferBridge) fileTransfer = null
                             if (activeFileTransfer === transferBridge) activeFileTransfer = null
@@ -150,6 +202,7 @@ class NativeRemoteAgentService : Service() {
                     }
                 )
                 coordinatorRef = next
+                activeCoordinator = next
                 fileTransfer = transferBridge
                 activeFileTransfer = transferBridge
                 coordinator = next
@@ -181,17 +234,184 @@ class NativeRemoteAgentService : Service() {
     private fun disconnectInternal(clearSavedPair: Boolean) {
         connectJob?.cancel()
         connectJob = null
+        stopScreenCaptureInternal()
         fileTransfer?.close()
         fileTransfer = null
         activeFileTransfer = null
         coordinator?.close()
         coordinator = null
+        activeCoordinator = null
         if (clearSavedPair) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DEVICE_ID)
                 .remove(KEY_PAIR_ID)
                 .apply()
         }
+    }
+
+    private fun startScreenCaptureInternal(resultCode: Int, data: Intent?) {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            updateNotification("Izin berbagi layar tidak diberikan")
+            return
+        }
+        if (coordinator == null || !connectionStatus.startsWith("Koneksi P2P aktif")) {
+            updateNotification("Sambungkan perangkat pasangan sebelum berbagi layar")
+            return
+        }
+        stopScreenCaptureInternal()
+        try {
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            val projection = manager.getMediaProjection(resultCode, data)
+                ?: error("MediaProjection tidak dapat dimulai.")
+            mediaProjection = projection
+
+            val metrics = resources.displayMetrics
+            val width = metrics.widthPixels.coerceAtLeast(1)
+            val height = metrics.heightPixels.coerceAtLeast(1)
+            val density = metrics.densityDpi
+            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            imageReader = reader
+            val thread = HandlerThread("DeyandaryScreenCapture").apply { start() }
+            captureThread = thread
+            val handler = Handler(thread.looper)
+
+            reader.setOnImageAvailableListener({ source ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastScreenFrameAt < SCREEN_FRAME_INTERVAL_MS) {
+                    source.acquireLatestImage()?.close()
+                    return@setOnImageAvailableListener
+                }
+                lastScreenFrameAt = now
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    encodeAndSendScreenFrame(image)
+                } catch (error: Exception) {
+                    updateNotification("Berbagi layar terganggu: ${error.message ?: "frame gagal"}")
+                } finally {
+                    image.close()
+                }
+            }, handler)
+
+            virtualDisplay = projection.createVirtualDisplay(
+                "Deyandary Remote Screen",
+                width,
+                height,
+                density,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                handler
+            ) ?: error("VirtualDisplay tidak dapat dibuat.")
+
+            projection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopScreenCaptureInternal(stopProjection = false)
+                    updateNotification("Berbagi layar dihentikan")
+                }
+            }, handler)
+            updateNotification("Membagikan layar secara terenkripsi")
+        } catch (error: Exception) {
+            stopScreenCaptureInternal()
+            updateNotification(error.message ?: "Gagal memulai berbagi layar.")
+        }
+    }
+
+    private fun encodeAndSendScreenFrame(image: Image) {
+        val plane = image.planes.firstOrNull() ?: return
+        val pixelStride = plane.pixelStride
+        val rowPadding = plane.rowStride - pixelStride * image.width
+        val paddedWidth = image.width + rowPadding / pixelStride
+        val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+        try {
+            padded.copyPixelsFromBuffer(plane.buffer)
+            val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+            try {
+                val scale = minOf(1f, MAX_SCREEN_WIDTH.toFloat() / image.width.toFloat())
+                val targetWidth = (image.width * scale).toInt().coerceAtLeast(1)
+                val targetHeight = (image.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
+                try {
+                    val output = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, SCREEN_JPEG_QUALITY, output)
+                    var jpeg = output.toByteArray()
+                    if (jpeg.size > MAX_SCREEN_FRAME_BYTES) {
+                        val smallerWidth = (scaled.width * 0.72f).toInt().coerceAtLeast(1)
+                        val smallerHeight = (scaled.height * 0.72f).toInt().coerceAtLeast(1)
+                        val smaller = Bitmap.createScaledBitmap(scaled, smallerWidth, smallerHeight, true)
+                        try {
+                            val retry = ByteArrayOutputStream()
+                            smaller.compress(Bitmap.CompressFormat.JPEG, 35, retry)
+                            jpeg.fill(0)
+                            jpeg = retry.toByteArray()
+                        } finally {
+                            smaller.recycle()
+                        }
+                    }
+                    if (jpeg.size <= MAX_SCREEN_FRAME_BYTES) {
+                        sendScreenFrame(scaled.width, scaled.height, jpeg)
+                    }
+                    jpeg.fill(0)
+                } finally {
+                    if (scaled !== cropped) scaled.recycle()
+                }
+            } finally {
+                cropped.recycle()
+            }
+        } finally {
+            padded.recycle()
+        }
+    }
+
+    private fun sendScreenFrame(width: Int, height: Int, jpeg: ByteArray) {
+        val payload = buildJsonObject {
+            put("type", "screen.frame")
+            put("sequence", screenFrameSequence++)
+            put("width", width)
+            put("height", height)
+            put("jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+        }.toString().toByteArray(Charsets.UTF_8)
+        try {
+            coordinator?.send(payload)
+        } finally {
+            payload.fill(0)
+        }
+    }
+
+    private fun routeIncomingPayload(plaintext: ByteArray, transferBridge: NativeRemoteFileTransferProtocol) {
+        val type = runCatching {
+            Json.parseToJsonElement(plaintext.decodeToString()).jsonObject["type"]?.jsonPrimitive?.content
+        }.getOrNull()
+        if (type != "screen.frame") {
+            transferBridge.onMessage(plaintext)
+            return
+        }
+        runCatching {
+            val message = Json.parseToJsonElement(plaintext.decodeToString()).jsonObject
+            val width = message["width"]?.jsonPrimitive?.content?.toIntOrNull()
+                ?: error("Lebar frame tidak valid.")
+            val height = message["height"]?.jsonPrimitive?.content?.toIntOrNull()
+                ?: error("Tinggi frame tidak valid.")
+            val jpeg = Base64.decode(message["jpeg"]?.jsonPrimitive?.content ?: error("Frame kosong."), Base64.NO_WRAP)
+            if (jpeg.size <= MAX_SCREEN_FRAME_BYTES) {
+                screenFrameUiListener?.onFrame(width, height, jpeg)
+            }
+            jpeg.fill(0)
+        }.onFailure {
+            updateNotification("Frame layar pasangan tidak valid")
+        }
+    }
+
+    private fun stopScreenCaptureInternal(stopProjection: Boolean = true) {
+        val projection = mediaProjection
+        mediaProjection = null
+        virtualDisplay?.release()
+        virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
+        imageReader?.close()
+        imageReader = null
+        captureThread?.quitSafely()
+        captureThread = null
+        if (stopProjection) runCatching { projection?.stop() }
     }
 
     private fun updateNotification(status: String) {
@@ -201,6 +421,7 @@ class NativeRemoteAgentService : Service() {
     }
 
     override fun onDestroy() {
+        stopScreenCaptureInternal()
         disconnectInternal(clearSavedPair = false)
         serviceScope.cancel()
         isRunning = false
@@ -239,13 +460,21 @@ class NativeRemoteAgentService : Service() {
         const val ACTION_STOP = "com.ouruniverse.twohearts.remote.STOP"
         const val ACTION_CONNECT = "com.ouruniverse.twohearts.remote.CONNECT"
         const val ACTION_DISCONNECT = "com.ouruniverse.twohearts.remote.DISCONNECT"
+        const val ACTION_START_SCREEN = "com.ouruniverse.twohearts.remote.START_SCREEN"
+        const val ACTION_STOP_SCREEN = "com.ouruniverse.twohearts.remote.STOP_SCREEN"
         const val EXTRA_DEVICE_ID = "remote_device_id"
         const val EXTRA_PAIR_ID = "remote_pair_id"
+        const val EXTRA_RESULT_CODE = "screen_result_code"
+        const val EXTRA_RESULT_DATA = "screen_result_data"
         private const val CHANNEL_ID = "deyandary_remote_agent"
         private const val NOTIFICATION_ID = 8201
         private const val PREFS = "deyandary_remote_agent"
         private const val KEY_DEVICE_ID = "active_device_id"
         private const val KEY_PAIR_ID = "active_pair_id"
+        private const val SCREEN_FRAME_INTERVAL_MS = 250L
+        private const val MAX_SCREEN_WIDTH = 720
+        private const val SCREEN_JPEG_QUALITY = 45
+        private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
 
         @Volatile
         var isRunning: Boolean = false
@@ -257,6 +486,29 @@ class NativeRemoteAgentService : Service() {
 
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
+        @Volatile private var activeCoordinator: NativeRemoteConnectionCoordinator? = null
+        @Volatile private var screenFrameUiListener: ScreenFrameListener? = null
+
+        interface ScreenFrameListener {
+            fun onFrame(width: Int, height: Int, jpeg: ByteArray)
+        }
+
+        internal fun setScreenFrameListener(listener: ScreenFrameListener?) {
+            screenFrameUiListener = listener
+        }
+
+        fun startScreenCapture(context: Context, resultCode: Int, resultData: Intent) {
+            val intent = Intent(context, NativeRemoteAgentService::class.java)
+                .setAction(ACTION_START_SCREEN)
+                .putExtra(EXTRA_RESULT_CODE, resultCode)
+                .putExtra(EXTRA_RESULT_DATA, resultData)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stopScreenCapture(context: Context) {
+            val intent = Intent(context, NativeRemoteAgentService::class.java).setAction(ACTION_STOP_SCREEN)
+            context.startService(intent)
+        }
 
         internal fun setFileTransferListener(listener: NativeRemoteFileTransferProtocol.Listener?) {
             fileTransferUiListener = listener
