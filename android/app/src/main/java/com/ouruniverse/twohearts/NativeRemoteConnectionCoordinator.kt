@@ -366,7 +366,12 @@ internal class NativeRemoteConnectionCoordinator(
                 "Kandidat ICE remote ditolak WebRTC."
             }
         } else {
-            pendingCandidates += iceCandidate
+            synchronized(pendingCandidates) {
+                check(pendingCandidates.size < MAX_PENDING_ICE_CANDIDATES) {
+                    "Antrean kandidat ICE penuh. Tunggu deskripsi remote sebelum mengirim kandidat tambahan."
+                }
+                pendingCandidates.add(iceCandidate)
+            }
         }
     }
 
