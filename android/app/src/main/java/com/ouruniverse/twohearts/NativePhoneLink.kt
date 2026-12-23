@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -52,7 +54,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
     BackHandler { onBack() }
 
     Column(
-        Modifier.fillMaxSize().background(Ink).padding(horizontal = 18.dp, vertical = 12.dp),
+        Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,6 +137,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         }
 
         NativeRemoteDeviceRegistryCard()
+        NativeRemotePairingCard()
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
@@ -153,7 +156,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
         Text(
             "Catatan: agent tahap awal ini hanya mengelola lifecycle foreground service. Belum membuka koneksi jaringan, membagikan layar, menerima sentuhan, atau mengakses file dari jarak jauh.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
