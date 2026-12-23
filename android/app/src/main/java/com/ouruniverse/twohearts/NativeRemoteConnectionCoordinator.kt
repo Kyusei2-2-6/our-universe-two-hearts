@@ -53,7 +53,7 @@ internal class NativeRemoteConnectionCoordinator(
     private val started = AtomicBoolean(false)
     private val remoteDescriptionSet = AtomicBoolean(false)
     private val pendingCandidates = Collections.synchronizedList(mutableListOf<IceCandidate>())
-    private val seenSignals = Collections.synchronizedSet(mutableSetOf<String>())
+    private val seenSignals = Collections.synchronizedSet(LinkedHashSet<String>())
 
     private val pairId = pair["id"]?.jsonPrimitive?.contentOrNull
         ?: error("ID pairing aktif tidak tersedia.")
@@ -273,7 +273,19 @@ internal class NativeRemoteConnectionCoordinator(
                 // A device can have more than one active pair. Leave other pairs'
                 // inbox messages untouched for their own connection coordinator.
                 if (signalPairId != pairId || senderId != peerDeviceId) continue
-                if (!seenSignals.add(signalId)) {
+                val isDuplicate = synchronized(seenSignals) {
+                    if (seenSignals.contains(signalId)) {
+                        true
+                    } else {
+                        seenSignals.add(signalId)
+                        while (seenSignals.size > MAX_SEEN_SIGNAL_IDS) {
+                            val oldest = seenSignals.firstOrNull() ?: break
+                            seenSignals.remove(oldest)
+                        }
+                        false
+                    }
+                }
+                if (isDuplicate) {
                     acknowledged += signalId
                     continue
                 }
@@ -305,6 +317,7 @@ internal class NativeRemoteConnectionCoordinator(
         check(!remoteDescriptionSet.get()) { "Offer WebRTC duplikat ditolak." }
         val sdp = payload["sdp"]?.jsonPrimitive?.contentOrNull
             ?: error("SDP offer kosong.")
+        require(sdp.length in 1..MAX_SDP_CHARS) { "SDP offer melebihi batas ukuran." }
         val type = payload["type"]?.jsonPrimitive?.contentOrNull
         check(type == "offer") { "Jenis SDP offer tidak cocok." }
         val transport = peer ?: error("Transport WebRTC belum siap.")
@@ -328,6 +341,7 @@ internal class NativeRemoteConnectionCoordinator(
         check(!remoteDescriptionSet.get()) { "Answer WebRTC duplikat ditolak." }
         val sdp = payload["sdp"]?.jsonPrimitive?.contentOrNull
             ?: error("SDP answer kosong.")
+        require(sdp.length in 1..MAX_SDP_CHARS) { "SDP answer melebihi batas ukuran." }
         check(payload["type"]?.jsonPrimitive?.contentOrNull == "answer") {
             "Jenis SDP answer tidak cocok."
         }
@@ -340,6 +354,9 @@ internal class NativeRemoteConnectionCoordinator(
     private fun receiveIceCandidate(payload: JsonObject) {
         val candidate = payload["candidate"]?.jsonPrimitive?.contentOrNull
             ?: error("Kandidat ICE kosong.")
+        require(candidate.length in 1..MAX_ICE_CANDIDATE_CHARS) {
+            "Kandidat ICE melebihi batas ukuran."
+        }
         val mid = payload["sdpMid"]?.jsonPrimitive?.contentOrNull
         val lineIndex = payload["sdpMLineIndex"]?.jsonPrimitive?.intOrNull
             ?: error("Indeks media ICE tidak valid.")
@@ -391,5 +408,9 @@ internal class NativeRemoteConnectionCoordinator(
         const val AUTHORIZATION_RECHECK_INTERVAL_MS = 10_000L
         const val MAX_AUTHORIZATION_CHECK_FAILURES = 3
         const val MAX_PLAINTEXT_BYTES = 1024 * 1024
+        const val MAX_SEEN_SIGNAL_IDS = 512
+        const val MAX_PENDING_ICE_CANDIDATES = 256
+        const val MAX_SDP_CHARS = 128 * 1024
+        const val MAX_ICE_CANDIDATE_CHARS = 4 * 1024
     }
 }
