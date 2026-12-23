@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -36,7 +39,7 @@ import java.time.Instant
 import java.util.UUID
 
 @Serializable
-private data class NativePlanet(val id: String, val universe_id: String, val name: String, val description: String? = null, val planet_style: String = "ocean", val accent_color: String = "#7C8CFF", val mode: String = "free", val is_favorite: Boolean = false, val sort_order: Int = 0)
+private data class NativePlanet(val id: String, val universe_id: String, val name: String, val description: String? = null, val cover_path: String? = null, val planet_style: String = "ocean", val accent_color: String = "#7C8CFF", val mode: String = "free", val is_favorite: Boolean = false, val sort_order: Int = 0)
 
 @Serializable
 private data class NativePlanetEntry(val id: String, val universe_id: String, val type: String, val title: String, val body: String? = null, val created_by: String, val created_at: String = "")
@@ -71,6 +74,28 @@ private object NativePlanetsRepository {
         DeyandaryBackend.client.from("stories").select {
             filter { eq("planet_id", planetId); gt("expires_at", Instant.now().toString()) }
         }.decodeList()
+
+    suspend fun updatePlanet(planetId: String, userId: String, name: String, description: String, style: String, accent: String, favorite: Boolean, coverPath: String?) {
+        DeyandaryBackend.client.from("planets").update(buildJsonObject {
+            put("name", name.trim()); put("description", description.trim())
+            put("planet_style", style); put("accent_color", accent)
+            put("is_favorite", favorite); put("updated_by", userId)
+            if (coverPath != null) put("cover_path", coverPath)
+        }) { filter { eq("id", planetId) } }
+    }
+
+    suspend fun uploadCover(universeId: String, planetId: String, mimeType: String, bytes: ByteArray): String {
+        require(bytes.isNotEmpty()) { "Foto sampul kosong." }
+        require(bytes.size <= 25 * 1024 * 1024) { "Ukuran sampul maksimal 25 MB." }
+        val ext = when (mimeType.lowercase()) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val path = "$universeId/planets/$planetId/cover-${UUID.randomUUID()}.$ext"
+        val type = runCatching { ContentType.parse(mimeType) }.getOrDefault(ContentType.Image.JPEG)
+        DeyandaryBackend.client.storage.from("universe-files").upload(path, bytes) {
+            upsert = false
+            contentType = type
+        }
+        return path
+    }
 
     suspend fun createPlanet(universeId: String, userId: String, name: String, description: String) {
         DeyandaryBackend.client.from("planets").insert(buildJsonObject {
@@ -119,6 +144,13 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var showPlanetForm by remember { mutableStateOf(false) }
     var showPostForm by remember { mutableStateOf(false) }
+    var showPlanetSettings by remember { mutableStateOf(false) }
+    var settingsName by remember { mutableStateOf("") }
+    var settingsDescription by remember { mutableStateOf("") }
+    var settingsStyle by remember { mutableStateOf("ocean") }
+    var settingsAccent by remember { mutableStateOf("#7C8CFF") }
+    var settingsFavorite by remember { mutableStateOf(false) }
+    var settingsCoverUri by remember { mutableStateOf<Uri?>(null) }
     var planetName by remember { mutableStateOf("") }
     var planetDescription by remember { mutableStateOf("") }
     var postTitle by remember { mutableStateOf("") }
@@ -159,6 +191,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 Text(selected?.name ?: "Planets", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = { refresh() }) { Icon(Icons.Rounded.Refresh, "Muat ulang", tint = Muted) }
+            if (selected != null) IconButton(onClick = { selected?.let { p -> settingsName = p.name; settingsDescription = p.description.orEmpty(); settingsStyle = p.planet_style; settingsAccent = p.accent_color; settingsFavorite = p.is_favorite; settingsCoverUri = null }; showPlanetSettings = true }) { Icon(Icons.Rounded.Settings, "Atur planet", tint = Violet) }
             IconButton(onClick = { if (selected == null) showPlanetForm = true else showPostForm = true }) { Icon(Icons.Rounded.Add, "Tambah", tint = Violet) }
         }
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Violet) }
@@ -190,6 +223,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         }
                     }, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            planet.cover_path?.takeIf { it.isNotBlank() }?.let { NativeAttachmentImage(it) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("✦", color = Violet, fontSize = 19.sp); Spacer(Modifier.width(9.dp))
                                 Text(planet.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -202,7 +236,9 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 }
             }
         } else {
+            selected?.cover_path?.takeIf { it.isNotBlank() }?.let { NativeAttachmentImage(it) }
             Text(selected?.description.orEmpty(), color = Muted, fontSize = 12.sp)
+            TextButton(onClick = { selected?.let { p -> settingsName = p.name; settingsDescription = p.description.orEmpty(); settingsStyle = p.planet_style; settingsAccent = p.accent_color; settingsFavorite = p.is_favorite; settingsCoverUri = null }; showPlanetSettings = true }) { Text("⚙ Atur planet", color = Violet) }
             OutlinedTextField(value = postQuery, onValueChange = { postQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Cari postingan di planet ini…") }, leadingIcon = { Text("⌕") })
             val categories = listOf("Semua", "memory", "gallery", "note", "letter", "wish", "timeline", "music", "file", "capsule")
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -240,6 +276,56 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
             }
         }
         error?.let { Text(it, color = Rose, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)) }
+    }
+
+    if (showPlanetSettings) {
+        val styles = listOf("ocean", "moon", "saturn", "aurora", "ember", "ice")
+        val accents = listOf("#7C8CFF", "#8DDBD5", "#EEA4D0", "#D2BFFF", "#E6B86A")
+        AlertDialog(
+            onDismissRequest = { if (!busy) showPlanetSettings = false },
+            title = { Text("Pengaturan planet") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(settingsName, { settingsName = it }, label = { Text("Nama planet") }, singleLine = true)
+                OutlinedTextField(settingsDescription, { settingsDescription = it }, label = { Text("Deskripsi") }, minLines = 2)
+                Text("Gaya visual", color = Muted, fontSize = 11.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    styles.forEach { style -> FilterChip(selected = settingsStyle == style, onClick = { settingsStyle = style }, label = { Text(style.replaceFirstChar { it.uppercase() }) }) }
+                }
+                Text("Warna aksen", color = Muted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    accents.forEach { accent -> Surface(
+                        modifier = Modifier.size(30.dp).clickable { settingsAccent = accent },
+                        shape = RoundedCornerShape(50), color = Color(android.graphics.Color.parseColor(accent)),
+                        border = if (settingsAccent == accent) androidx.compose.foundation.BorderStroke(3.dp, Color.White) else null
+                    ) {} }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = settingsFavorite, onCheckedChange = { settingsFavorite = it })
+                    Text("Sematkan sebagai planet favorit", color = Muted, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (settingsCoverUri == null) "Pilih sampul planet" else "Ganti sampul pilihan") }
+                settingsCoverUri?.let { Text("Sampul baru siap diunggah", color = Aqua, fontSize = 10.sp) }
+            } },
+            confirmButton = { TextButton(enabled = !busy && settingsName.isNotBlank(), onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val planet = selected ?: error("Planet tidak dipilih.")
+                        val uid = universeId ?: NativeUniverseRepository.currentUniverseId()
+                        val author = userId ?: error("Sesi akun tidak ditemukan.")
+                        val coverPath = settingsCoverUri?.let { uri ->
+                            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Sampul tidak dapat dibaca.")
+                            NativePlanetsRepository.uploadCover(uid, planet.id, context.contentResolver.getType(uri) ?: "image/jpeg", bytes)
+                        }
+                        NativePlanetsRepository.updatePlanet(planet.id, author, settingsName, settingsDescription, settingsStyle, settingsAccent, settingsFavorite, coverPath)
+                        showPlanetSettings = false
+                        refresh()
+                    } catch (e: Exception) { error = e.message ?: "Pengaturan planet gagal disimpan." }
+                    finally { busy = false }
+                }
+            }) { Text(if (busy) "Menyimpan…" else "Simpan") } },
+            dismissButton = { TextButton(onClick = { showPlanetSettings = false }) { Text("Batal") } }
+        )
     }
 
     if (showPlanetForm) AlertDialog(onDismissRequest = { showPlanetForm = false }, title = { Text("Ciptakan planet") },
