@@ -67,21 +67,32 @@ internal class NativeRemoteFileTransferProtocol(
 
     fun requestDirectory(path: String = ""): String {
         val requestId = UUID.randomUUID().toString()
-        sendJson(buildJsonObject {
-            put("type", "fs.list.request")
-            put("request_id", requestId)
-            put("path", path)
-        })
+        scope.launch {
+            runCatching {
+                sendJsonWithBackpressure(buildJsonObject {
+                    put("type", "fs.list.request")
+                    put("request_id", requestId)
+                    put("path", path)
+                })
+            }.onFailure { listener.onError(it.message ?: "Permintaan daftar file gagal.") }
+        }
         return requestId
     }
 
     fun downloadRemoteFile(path: String): String {
         val transferId = UUID.randomUUID().toString()
-        sendJson(buildJsonObject {
-            put("type", "fs.download.request")
-            put("transfer_id", transferId)
-            put("path", path)
-        })
+        scope.launch {
+            runCatching {
+                sendJsonWithBackpressure(buildJsonObject {
+                    put("type", "fs.download.request")
+                    put("transfer_id", transferId)
+                    put("path", path)
+                })
+            }.onFailure {
+                listener.onTransferStatus(transferId, "Gagal meminta file.")
+                listener.onError(it.message ?: "Permintaan download gagal.")
+            }
+        }
         listener.onTransferStatus(transferId, "Meminta file dari perangkat pasangan…")
         return transferId
     }
@@ -178,8 +189,8 @@ internal class NativeRemoteFileTransferProtocol(
     private suspend fun handleListRequest(message: JsonObject) {
         val requestId = field(message, "request_id")
         val path = message["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val entries = withContext(Dispatchers.IO) { NativeRemoteFileAccess.list(appContext, path) }
-        sendJson(buildJsonObject {
+        val entries = withContext(Dispatchers.IO) { NativeRemoteFileAccess.list(appContext, path).take(MAX_DIRECTORY_ENTRIES) }
+        sendJsonWithBackpressure(buildJsonObject {
             put("type", "fs.list.result")
             put("request_id", requestId)
             put("path", path)
@@ -424,5 +435,6 @@ internal class NativeRemoteFileTransferProtocol(
         const val MAX_SEND_RETRIES = 200
         const val SEND_RETRY_DELAY_MS = 25L
         const val RECEIVED_DIRECTORY = "Received"
+        const val MAX_DIRECTORY_ENTRIES = 200
     }
 }
