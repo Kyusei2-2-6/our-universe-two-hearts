@@ -35,6 +35,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
             else -> model
         }
     }
+    val deviceIdentity = remember { runCatching { NativeDeviceIdentity.getOrCreate() }.getOrNull() }
     var running by remember { mutableStateOf(NativeRemoteAgentService.isRunning) }
     var permissionDenied by remember { mutableStateOf(false) }
 
@@ -75,6 +76,19 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
                 Text("PERANGKAT INI", color = Violet, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
                 Text(identity, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 Text("Model terdeteksi: $model", color = Muted, fontSize = 10.sp)
+                Divider(color = Color(0x223F4968))
+                Text("IDENTITAS KRIPTOGRAFI", color = Violet, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                if (deviceIdentity != null) {
+                    Text(
+                        deviceIdentity.fingerprint,
+                        color = Aqua,
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp
+                    )
+                    Text("Kunci privat dibuat dan disimpan di Android Keystore. Kunci tidak diekspor dari perangkat.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                } else {
+                    Text("Identitas aman belum dapat dibuat pada perangkat ini. Coba mulai ulang aplikasi.", color = Rose, fontSize = 10.sp)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
                         shape = RoundedCornerShape(50),
