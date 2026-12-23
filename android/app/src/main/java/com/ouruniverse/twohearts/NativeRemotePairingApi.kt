@@ -103,6 +103,15 @@ internal object NativeRemotePairingApi {
         })
     }
 
+    /** Lists only active pairs whose devices and Universe memberships are still valid. */
+    suspend fun listActivePairs(deviceId: String): List<JsonObject> =
+        invoke(buildJsonObject {
+            put("action", "list_pairs")
+            put("device_id", deviceId)
+        })["pairs"]?.let { element ->
+            (element as? JsonArray)?.map { it.jsonObject }
+        }.orEmpty()
+
     suspend fun status(sessionId: String): JsonObject =
         invoke(buildJsonObject {
             put("action", "status")
