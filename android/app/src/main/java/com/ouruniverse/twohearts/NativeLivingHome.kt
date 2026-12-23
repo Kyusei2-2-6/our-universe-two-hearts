@@ -144,9 +144,9 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
                 }
                 HorizontalDivider(color = Line)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LivingHomeMetric("PLANET", planetCount.toString())
-                    LivingHomeMetric("KENANGAN", memoryCount.toString())
-                    LivingHomeMetric("STORY AKTIF", storyCount.toString())
+                    Box(Modifier.weight(1f)) { LivingHomeMetric("PLANET", planetCount.toString()) }
+                    Box(Modifier.weight(1f)) { LivingHomeMetric("KENANGAN", memoryCount.toString()) }
+                    Box(Modifier.weight(1f)) { LivingHomeMetric("STORY AKTIF", storyCount.toString()) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -167,7 +167,7 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
 @Composable
 private fun LivingHomeMetric(label: String, value: String) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
