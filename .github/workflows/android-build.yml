@@ -23,6 +23,7 @@ on:
       - feat/native-couple-live-location-rebased
       - feat/native-gallery-grid-layout-rebased
       - feat/native-device-pairing-client
+      - feat/native-device-pairing-client-mainline
   workflow_dispatch:
 
 permissions:
