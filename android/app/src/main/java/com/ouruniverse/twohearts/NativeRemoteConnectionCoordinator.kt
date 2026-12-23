@@ -213,6 +213,7 @@ internal class NativeRemoteConnectionCoordinator(
     private suspend fun pollSignaling() {
         var lastAuthorizationCheckAt = SystemClock.elapsedRealtime()
         var consecutiveAuthorizationFailures = 0
+        var consecutiveSignalingFailures = 0
         while (scope.isActive && !closed.get()) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastAuthorizationCheckAt >= AUTHORIZATION_RECHECK_INTERVAL_MS) {
@@ -240,7 +241,24 @@ internal class NativeRemoteConnectionCoordinator(
                     }
                 }
             }
-            val signals = NativeRemoteSignalingApi.poll(deviceId, pairId)
+            val signals = try {
+                NativeRemoteSignalingApi.poll(deviceId, pairId).also {
+                    consecutiveSignalingFailures = 0
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                consecutiveSignalingFailures += 1
+                if (consecutiveSignalingFailures >= MAX_SIGNALING_POLL_FAILURES) {
+                    fail("Jaringan signaling tidak dapat dijangkau setelah beberapa percobaan. Koneksi ditutup demi keamanan.")
+                    return
+                }
+                // A brief network handoff or mobile-data interruption should not
+                // immediately destroy an otherwise authenticated peer session.
+                val backoff = SIGNAL_RETRY_BASE_DELAY_MS shl (consecutiveSignalingFailures - 1)
+                delay(backoff.coerceAtMost(SIGNAL_RETRY_MAX_DELAY_MS))
+                continue
+            }
             val acknowledged = mutableListOf<String>()
             for (signal in signals) {
                 val signalId = signal["id"]?.jsonPrimitive?.contentOrNull ?: continue
@@ -361,6 +379,9 @@ internal class NativeRemoteConnectionCoordinator(
 
     private companion object {
         const val SIGNAL_POLL_INTERVAL_MS = 800L
+        const val SIGNAL_RETRY_BASE_DELAY_MS = 1_000L
+        const val SIGNAL_RETRY_MAX_DELAY_MS = 8_000L
+        const val MAX_SIGNALING_POLL_FAILURES = 5
         const val AUTHORIZATION_RECHECK_INTERVAL_MS = 10_000L
         const val MAX_AUTHORIZATION_CHECK_FAILURES = 3
         const val MAX_PLAINTEXT_BYTES = 1024 * 1024
