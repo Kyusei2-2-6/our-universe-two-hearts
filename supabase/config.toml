@@ -5,3 +5,6 @@ verify_jwt = true
 
 [functions.native-device-pairing]
 verify_jwt = true
+
+[functions.native-device-signaling]
+verify_jwt = true
