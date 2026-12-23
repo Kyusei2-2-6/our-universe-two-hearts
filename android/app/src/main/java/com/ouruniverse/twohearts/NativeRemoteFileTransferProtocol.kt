@@ -411,7 +411,11 @@ internal class NativeRemoteFileTransferProtocol(
         check(!closed) { "Transfer file sudah ditutup." }
         val bytes = message.toString().toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_CONTROL_FRAME_BYTES) { "Pesan transfer terlalu besar." }
-        return sendFrame(bytes)
+        return try {
+            sendFrame(bytes)
+        } finally {
+            bytes.fill(0)
+        }
     }
 
     private fun field(message: JsonObject, key: String): String =
