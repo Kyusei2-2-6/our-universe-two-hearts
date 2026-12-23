@@ -429,7 +429,11 @@ class NativeRemoteAgentService : Service() {
             padded.copyPixelsFromBuffer(plane.buffer)
             val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             try {
-                val scale = minOf(\n                    1f,\n                    MAX_SCREEN_WIDTH.toFloat() / image.width.toFloat(),\n                    MAX_SCREEN_HEIGHT.toFloat() / image.height.toFloat()\n                )
+                val scale = minOf(
+                    1f,
+                    MAX_SCREEN_WIDTH.toFloat() / image.width.toFloat(),
+                    MAX_SCREEN_HEIGHT.toFloat() / image.height.toFloat()
+                )
                 val targetWidth = (image.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (image.height * scale).toInt().coerceAtLeast(1)
                 val scaled = Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
