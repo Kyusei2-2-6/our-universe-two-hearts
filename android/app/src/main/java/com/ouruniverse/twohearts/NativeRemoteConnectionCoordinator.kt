@@ -166,7 +166,11 @@ internal class NativeRemoteConnectionCoordinator(
                     try {
                         val plaintext = secureChannel?.open(bytes)
                             ?: error("Kanal enkripsi belum siap.")
-                        listener.onMessage(plaintext)
+                        try {
+                            listener.onMessage(plaintext)
+                        } finally {
+                            plaintext.fill(0)
+                        }
                     } catch (error: Exception) {
                         fail(error.message ?: "Frame terenkripsi tidak dapat diverifikasi.")
                     }
