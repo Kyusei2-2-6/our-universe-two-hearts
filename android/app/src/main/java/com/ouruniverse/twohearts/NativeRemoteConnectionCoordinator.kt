@@ -204,16 +204,16 @@ internal class NativeRemoteConnectionCoordinator(
             val acknowledged = mutableListOf<String>()
             for (signal in signals) {
                 val signalId = signal["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                val signalPairId = signal["pair_id"]?.jsonPrimitive?.contentOrNull
+                val senderId = signal["sender_device_id"]?.jsonPrimitive?.contentOrNull
+                // A device can have more than one active pair. Leave other pairs'
+                // inbox messages untouched for their own connection coordinator.
+                if (signalPairId != pairId || senderId != peerDeviceId) continue
                 if (!seenSignals.add(signalId)) {
                     acknowledged += signalId
                     continue
                 }
                 try {
-                    val signalPairId = signal["pair_id"]?.jsonPrimitive?.contentOrNull
-                    val senderId = signal["sender_device_id"]?.jsonPrimitive?.contentOrNull
-                    check(signalPairId == pairId && senderId == peerDeviceId) {
-                        "Pesan signaling berasal dari pasangan yang tidak cocok."
-                    }
                     val kind = signal["kind"]?.jsonPrimitive?.contentOrNull
                     val payload = signal["payload"]?.jsonObject
                         ?: error("Payload signaling kosong.")
