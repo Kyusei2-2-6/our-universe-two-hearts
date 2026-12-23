@@ -2,49 +2,66 @@
 
 ## Product decision
 
-Rebuild Phone Link as a native Android capability inside Deyandary. The previous Termux/Node.js/PM2/Cloudflare/ScreenStream stack is reference material only; it is not a runtime dependency of the new implementation.
+Phone Link is being rebuilt as a native Android capability inside Deyandary. The previous Termux/Node.js/PM2/Cloudflare/ScreenStream stack and rotating Gist endpoint are historical reference material only; they are not runtime dependencies of the new remote-access data plane.
 
-The target is one trusted partner account (Melly) accessing two explicitly enrolled owner devices (Black Shark 1 and Infinix Note 8) with three capabilities:
+The target is one trusted partner account accessing two explicitly enrolled owner devices (Black Shark 1 and Infinix Note 8) with three capabilities:
 - live screen viewing;
-- remote interaction, only after the owner explicitly enables the Android accessibility service and approves the session;
-- browsing/transferring user-approved media and documents.
+- remote interaction, only after the owner enables Android AccessibilityService and grants per-session consent;
+- browsing/transferring files inside a folder explicitly approved by the owner.
 
-## Native components
+## Implemented native components
 
-### Device agent
-- Kotlin Android foreground service with a persistent notification while remote access is available or a session is active.
-- Explicit device enrollment, revocation, session approval, and per-capability permissions.
-- MediaProjection for screen capture. Android system consent is required for each capture session; the app must not attempt to bypass it.
-- AccessibilityService for remote input. The owner must enable it in Android Settings; show clear disclosure and a persistent in-app status.
-- MediaStore and Storage Access Framework for file/media access. Avoid broad storage access unless a demonstrated platform requirement makes it necessary.
-- Local session state and bounded queues; stop capture/input immediately on revoke, disconnect, or session end.
+### Device identity and trust
+- Android Keystore-backed P-256 device identity; private key is non-exportable.
+- Device enrollment and revocation records scoped to the shared Universe.
+- Five-minute, server-verified pairing with two-sided signatures and ephemeral key exchange.
+- Pairing state and ephemeral secrets are protected at rest by Android Keystore.
+- Active pairing and current Universe membership are re-checked by backend functions.
 
-### Connection layer
-- Authenticated signaling and encrypted peer transport.
-- Prefer direct peer-to-peer connectivity when possible; use a TURN relay when NAT/firewalls prevent a direct path.
-- Do not treat a rotating public tunnel URL or a public Gist as authentication.
-- Never expose shell execution, Termux, PM2, arbitrary command APIs, or long-lived admin tokens to the remote partner.
-- Bind sessions to enrolled device identities and short-lived, scoped credentials.
+### Connection and transport
+- Authenticated Supabase Edge Function signaling for SDP/ICE only.
+- Native WebRTC PeerConnection with an ordered, reliable DataChannel.
+- Encrypted session frames using directional AES-256-GCM keys derived from the verified pairing transcript.
+- Short-lived TURN REST credentials with per-device issuance limits and audit records.
+- DataChannel send buffering is bounded; unsent secure frames roll back their sequence so retries do not create gaps.
+- The foreground agent keeps the session alive when the Phone Link screen is not visible.
 
-### Partner client
-- Native Compose dashboard listing the two enrolled devices and their online/permission/session states.
-- Separate Live Screen, Control, and Files surfaces.
-- Clear active-session indicator and a one-tap disconnect/revoke path.
+### File access and transfer
+- Android Storage Access Framework folder grant; no broad storage permission.
+- Remote directory listing, download, and upload over the encrypted P2P DataChannel.
+- Downloaded files are written to a Received folder inside the approved tree.
+- Chunked transfer uses bounded 128 KiB chunks, sequence checks, a 100 MiB per-file limit, and cleanup of incomplete files.
 
-## Explicit non-goals
-- No WebView or browser hand-off for remote sessions.
-- No dependency on ScreenStream, Termux, Node.js, PM2, or a separate screen-sharing app.
-- No hidden capture, silent control, or bypass of Android permission dialogs.
-- No arbitrary remote shell.
+### Live screen
+- MediaProjection capture after explicit Android system consent.
+- Foreground service declares and activates the mediaProjection type only for the screen-sharing session.
+- Frames are scaled and JPEG encoded, then sent through the encrypted P2P DataChannel; they are not stored or relayed through Supabase.
+- Capture stops when the owner stops sharing, Android revokes projection, or the remote agent disconnects.
 
-## Delivery sequence
-1. Replace the old Gist URL opener with a native device-enrollment/status model.
-2. Implement device-agent lifecycle, foreground notification, and secure pairing.
-3. Implement file/media access and transfer.
-4. Implement MediaProjection capture and native viewer.
-5. Implement AccessibilityService-based input with owner-controlled enablement.
-6. Implement resilient P2P/TURN transport, reconnect, audit trail, and device revocation.
-7. Test separately on Black Shark 1 and Infinix Note 8, including Android background restrictions and vendor battery management.
+### Remote control
+- AccessibilityService must be enabled manually by the device owner in Android Settings.
+- A second in-app per-session consent switch is available only while screen sharing is active.
+- Supports normalized tap/swipe gestures, Back/Home/Recents, and focused text entry.
+- Incoming commands are rate-limited and accepted only while the encrypted pair, screen share, local consent, and AccessibilityService are all active.
+- No remote shell, arbitrary command execution, hidden accessibility activation, or silent control.
 
-## Legacy audit notes
-The existing `NativePhoneLink.kt` only fetches `links.json` from a GitHub Gist every 20 seconds and opens a validated HTTPS endpoint with `ACTION_VIEW`. It does not host a device agent, stream screen content, send input events, or transfer files. This screen is to be replaced rather than extended as the core remote-access implementation.
+## Production deployment boundary
+
+Merging Android and backend code does not deploy SQL migrations or Edge Functions to the active Supabase project. The required migrations and functions must be applied/deployed separately. The TURN credential function does not host a TURN relay; a coturn-compatible service and its shared secret must be provisioned independently.
+
+Until the production Supabase migrations/functions and TURN service are configured, direct P2P may work on favorable networks, but connections behind restrictive NAT/firewalls are not guaranteed. The repository build passing is not a substitute for real two-device testing.
+
+## Remaining validation
+
+1. Apply all native remote-device, pairing, signaling, TURN lease, and atomic rate-limit migrations to Supabase.
+2. Deploy native-device-pairing, native-device-signaling, and native-device-ice-config.
+3. Provision coturn and configure TURN_URLS, TURN_SHARED_SECRET, and optional TURN_TTL_SECONDS.
+4. Test enrollment, pairing, revocation, and reconnect on both target phones.
+5. Test folder browsing, file upload/download, interrupted transfers, and large files.
+6. Test MediaProjection consent, notification stop, app backgrounding, and rotation.
+7. Test AccessibilityService enablement, per-session consent, tap/swipe/navigation/text input, and immediate stop when consent is revoked.
+8. Test direct P2P on the same Wi-Fi and TURN relay across different networks, including vendor battery restrictions.
+
+## Legacy audit note
+
+The old Phone Link web implementation and native Gist opener only published/fetched rotating endpoint URLs and opened an HTTPS endpoint. They did not implement a device agent, screen capture, input events, or file transfer. They are not used as the new native remote-access data plane.
