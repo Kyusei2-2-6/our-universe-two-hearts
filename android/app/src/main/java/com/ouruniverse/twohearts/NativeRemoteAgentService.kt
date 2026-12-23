@@ -73,6 +73,22 @@ class NativeRemoteAgentService : Service() {
         createNotificationChannel()
     }
 
+    private fun startForegroundAgent(status: String) {
+        val notification = buildNotification(status)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Do not implicitly activate every type declared in the manifest.
+            // MediaProjection is added only after the user accepts screen-share consent.
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_SCREEN -> {
@@ -115,7 +131,7 @@ class NativeRemoteAgentService : Service() {
                 return START_STICKY
             }
             ACTION_CONNECT -> {
-                startForeground(NOTIFICATION_ID, buildNotification("Menyiapkan koneksi aman…"))
+                startForegroundAgent("Menyiapkan koneksi aman…")
                 isRunning = true
                 val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
                 val pairId = intent.getStringExtra(EXTRA_PAIR_ID).orEmpty()
@@ -126,7 +142,7 @@ class NativeRemoteAgentService : Service() {
                 if (connectionStatus == "Agent nonaktif") {
                     connectionStatus = "Agent aktif · tidak ada koneksi remote"
                 }
-                startForeground(NOTIFICATION_ID, buildNotification(connectionStatus))
+                startForegroundAgent(connectionStatus)
                 isRunning = true
                 if (intent == null) restoreSavedConnection()
                 return START_STICKY
