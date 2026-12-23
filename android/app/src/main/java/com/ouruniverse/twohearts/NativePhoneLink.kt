@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
@@ -489,6 +490,7 @@ private fun NativeRemoteScreenShareCard() {
     var textToSend by remember { mutableStateOf("") }
     var remoteControlPermission by remember { mutableStateOf(false) }
     val connected = connectionStatus.startsWith("Koneksi P2P aktif")
+    val frameDecodeInProgress = remember { AtomicBoolean(false) }
 
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -505,6 +507,9 @@ private fun NativeRemoteScreenShareCard() {
     val frameListener = remember {
         object : NativeRemoteAgentService.ScreenFrameListener {
             override fun onFrame(width: Int, height: Int, jpeg: ByteArray) {
+                // Screen frames are live state, not a queue: drop stale frames while
+                // decoding so a slower phone never accumulates obsolete bitmaps.
+                if (!frameDecodeInProgress.compareAndSet(false, true)) return
                 val copy = jpeg.copyOf()
                 scope.launch {
                     try {
@@ -519,6 +524,7 @@ private fun NativeRemoteScreenShareCard() {
                         error = e.message ?: "Frame layar tidak dapat ditampilkan."
                     } finally {
                         copy.fill(0)
+                        frameDecodeInProgress.set(false)
                     }
                 }
             }
@@ -527,7 +533,10 @@ private fun NativeRemoteScreenShareCard() {
 
     DisposableEffect(frameListener) {
         NativeRemoteAgentService.setScreenFrameListener(frameListener)
-        onDispose { NativeRemoteAgentService.setScreenFrameListener(null) }
+        onDispose {
+            NativeRemoteAgentService.setScreenFrameListener(null)
+            frameDecodeInProgress.set(false)
+        }
     }
 
     val permissionListener = remember {
