@@ -83,6 +83,7 @@ private fun OurUniverseApp() {
     var openedCoupleConnect by remember { mutableStateOf(false) }
     var openedOurBond by remember { mutableStateOf(false) }
     var openedHeartbeat by remember { mutableStateOf(false) }
+    var openedCosmicScanner by remember { mutableStateOf(false) }
     var openedPhoneLink by remember { mutableStateOf(false) }
     var openedLocation by remember { mutableStateOf(false) }
     var openedSkyTonight by remember { mutableStateOf(false) }
@@ -97,7 +98,7 @@ private fun OurUniverseApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Ink,
             bottomBar = {
-                if (openedGame == null && !openedCalendar && !openedTimeline && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedHeartbeat && !openedPhoneLink && !openedLocation && !openedSkyTonight && !openedPlanets && !openedTimeCapsules && openedCollection == null && openedCreateType == null) {
+                if (openedGame == null && !openedCalendar && !openedTimeline && !openedMusic && !openedDailyQuestion && !openedSecretRoom && !openedCoupleConnect && !openedOurBond && !openedHeartbeat && !openedCosmicScanner && !openedPhoneLink && !openedLocation && !openedSkyTonight && !openedPlanets && !openedTimeCapsules && openedCollection == null && openedCreateType == null) {
                     NavigationBar(
                         containerColor = Color(0xF20D1221),
                         tonalElevation = 0.dp,
@@ -204,6 +205,8 @@ private fun OurUniverseApp() {
                         NativeOurBondScreen(onBack = { openedOurBond = false })
                     } else if (openedHeartbeat) {
                         NativeHeartbeatScreen(onBack = { openedHeartbeat = false })
+                    } else if (openedCosmicScanner) {
+                        NativeCosmicScannerScreen(onBack = { openedCosmicScanner = false })
                     } else if (openedPhoneLink) {
                         NativePhoneLinkScreen(onBack = { openedPhoneLink = false })
                     } else if (openedLocation) {
@@ -235,7 +238,7 @@ private fun OurUniverseApp() {
                             onCreate = { tab = Tab.Create },
                             onProfile = { tab = Tab.Profile }
                         )
-                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onHeartbeat = { openedHeartbeat = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true }, onTimeCapsules = { openedTimeCapsules = true }, onSkyTonight = { openedSkyTonight = true }, onPlanets = { openedPlanets = true })
+                        Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onHeartbeat = { openedHeartbeat = true }, onCosmicScanner = { openedCosmicScanner = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true }, onTimeCapsules = { openedTimeCapsules = true }, onSkyTonight = { openedSkyTonight = true }, onPlanets = { openedPlanets = true })
                         Tab.Create -> NativeCreateScreen()
                         Tab.Activity -> NativeActivityScreen()
                         Tab.Profile -> ProfileScreen()
