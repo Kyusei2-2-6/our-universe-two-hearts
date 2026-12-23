@@ -81,12 +81,7 @@ Deno.serve(async request => {
     const nowIso = now.toISOString();
     // Keep the audit table bounded; only expired leases are eligible for cleanup.
     await admin.from('remote_device_ice_leases').delete().lt('expires_at', nowIso);
-    const cutoff = new Date(now.getTime() - 60_000).toISOString();
-    const { count, error: rateError } = await admin.from('remote_device_ice_leases')
-      .select('id', { count: 'exact', head: true }).eq('device_id', deviceId).gt('created_at', cutoff);
-    failIf(rateError);
-    if ((count || 0) >= 10) return json({ error: 'Terlalu banyak permintaan konfigurasi jaringan. Coba lagi sebentar.' }, 429);
-
+    // The database claim is serialized per device, so concurrent requests cannot bypass the cap.
     const configuredTtl = Number(Deno.env.get('TURN_TTL_SECONDS') || '600');
     const ttl = Number.isFinite(configuredTtl)
       ? Math.min(900, Math.max(120, Math.floor(configuredTtl)))
@@ -99,11 +94,18 @@ Deno.serve(async request => {
     const username = `${expiresAt}:${user.id}:${device.id}`;
     const credential = await turnCredential(env('TURN_SHARED_SECRET'), username);
 
-    const { error: leaseError } = await admin.from('remote_device_ice_leases').insert({
-      pair_id: pair.id, device_id: device.id, user_id: user.id,
-      expires_at: new Date(expiresAt * 1000).toISOString()
+    const { data: leaseClaimed, error: leaseError } = await admin.rpc('claim_remote_device_ice_lease', {
+      p_pair_id: pair.id,
+      p_device_id: device.id,
+      p_user_id: user.id,
+      p_expires_at: new Date(expiresAt * 1000).toISOString(),
+      p_max_requests: 10,
+      p_window_seconds: 60
     });
     failIf(leaseError);
+    if (leaseClaimed !== true) {
+      return json({ error: 'Terlalu banyak permintaan konfigurasi jaringan. Coba lagi sebentar.' }, 429);
+    }
 
     return json({
       expires_at: expiresAt,
