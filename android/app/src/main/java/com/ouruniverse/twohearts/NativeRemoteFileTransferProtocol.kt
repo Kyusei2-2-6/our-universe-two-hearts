@@ -56,7 +56,7 @@ internal class NativeRemoteFileTransferProtocol(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val incoming = ConcurrentHashMap<String, IncomingTransfer>()
-    private val messageQueue = Channel<ByteArray>(capacity = 16)
+    private val messageQueue = Channel<ByteArray>(capacity = 32)
     @Volatile private var closed = false
 
     init {
@@ -162,7 +162,13 @@ internal class NativeRemoteFileTransferProtocol(
             throw cancelled
         } catch (error: Exception) {
             val reason = error.message ?: "Pesan file remote tidak dapat diproses."
-            if (transferId.isNotBlank()) sendError(transferId, reason)
+            if (transferId.isNotBlank()) {
+                incoming.remove(transferId)?.let { partial ->
+                    runCatching { partial.output.close() }
+                    runCatching { NativeRemoteFileAccess.delete(appContext, partial.path) }
+                }
+                sendError(transferId, reason)
+            }
             listener.onError(reason)
         } finally {
             frame.fill(0)
