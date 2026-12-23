@@ -485,6 +485,7 @@ private fun NativeRemoteScreenShareCard() {
     var error by remember { mutableStateOf<String?>(null) }
     var controlStatus by remember { mutableStateOf<String?>(null) }
     var textToSend by remember { mutableStateOf("") }
+    var remoteControlPermission by remember { mutableStateOf(false) }
     val connected = connectionStatus.startsWith("Koneksi P2P aktif")
 
     val captureLauncher = rememberLauncherForActivityResult(
@@ -527,6 +528,19 @@ private fun NativeRemoteScreenShareCard() {
         onDispose { NativeRemoteAgentService.setScreenFrameListener(null) }
     }
 
+    val permissionListener = remember {
+        object : NativeRemoteAgentService.RemoteControlPermissionListener {
+            override fun onPermissionChanged(allowed: Boolean) {
+                scope.launch { remoteControlPermission = allowed }
+            }
+        }
+    }
+
+    DisposableEffect(permissionListener) {
+        NativeRemoteAgentService.setRemoteControlPermissionListener(permissionListener)
+        onDispose { NativeRemoteAgentService.setRemoteControlPermissionListener(null) }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             connectionStatus = NativeRemoteAgentService.connectionStatus
@@ -563,7 +577,7 @@ private fun NativeRemoteScreenShareCard() {
                                 detectTapGestures { offset ->
                                     val x = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                     val y = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                    controlStatus = if (NativeRemoteAgentService.sendRemoteTap(x, y)) {
+                                    controlStatus = if (remoteControlPermission && NativeRemoteAgentService.sendRemoteTap(x, y)) {
                                         "Tap dikirim ke perangkat pasangan."
                                     } else {
                                         "Perintah belum terkirim. Pastikan izin remote control aktif di HP pasangan."
@@ -578,6 +592,11 @@ private fun NativeRemoteScreenShareCard() {
             }
             if (connected) {
                 Text("KONTROL PERANGKAT PASANGAN", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (remoteControlPermission) "Pemilik perangkat mengizinkan remote control untuk sesi ini."
+                    else "Menunggu pemilik perangkat mengaktifkan izin remote control.",
+                    color = if (remoteControlPermission) Aqua else Muted, fontSize = 9.sp
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -591,7 +610,8 @@ private fun NativeRemoteScreenShareCard() {
                             onClick = {
                                 controlStatus = if (action()) "$label dikirim." else "Perintah gagal dikirim."
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            enabled = remoteControlPermission
                         ) { Text(label, fontSize = 9.sp, color = Aqua) }
                     }
                 }
@@ -611,7 +631,8 @@ private fun NativeRemoteScreenShareCard() {
                                     points[0], points[1], points[2], points[3]
                                 )) "Swipe $label dikirim." else "Swipe gagal dikirim."
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            enabled = remoteControlPermission
                         ) { Text(label, fontSize = 13.sp, color = Aqua) }
                     }
                 }
@@ -634,7 +655,7 @@ private fun NativeRemoteScreenShareCard() {
                                 "Teks dikirim."
                             } else "Teks gagal dikirim."
                         },
-                        enabled = textToSend.isNotEmpty()
+                        enabled = textToSend.isNotEmpty() && remoteControlPermission
                     ) { Text("Kirim", fontSize = 9.sp) }
                 }
                 controlStatus?.let { Text(it, color = Aqua, fontSize = 9.sp) }
