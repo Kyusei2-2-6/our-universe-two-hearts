@@ -148,9 +148,10 @@ internal fun NativeRemotePairingCard() {
                 }
                 activeSessions[sessionId] = session
                 if ((session["state"]?.jsonPrimitive?.content ?: "") in listOf("paired", "expired", "revoked")) {
-                    if (session["state"]?.jsonPrimitive?.content != "paired") {
-                        ephemeralKeys.remove(sessionId)
-                        submittedProofs.remove(sessionId)
+                    ephemeralKeys.remove(sessionId)
+                    submittedProofs.remove(sessionId)
+                    if (session["state"]?.jsonPrimitive?.content == "paired") {
+                        message = "Kedua HP berhasil diverifikasi. Pairing aman sudah aktif."
                     }
                 }
             }.onFailure { e ->
