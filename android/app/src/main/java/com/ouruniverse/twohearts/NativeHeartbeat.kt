@@ -106,7 +106,7 @@ internal fun NativeHeartbeatScreen(onBack:()->Unit) {
    Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
     Text("DETAK TERAKHIR",color=Violet,fontSize=10.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold)
     if(pulses.isEmpty())Text("Belum ada sinyal. Kirim detak pertama kalian.",color=Muted,fontSize=10.sp)
-    pulses.take(8).forEach { pulse->val mineSent=pulse.sender_id==uid;val label=pulseChoices.firstOrNull{it.first==pulse.pulse_type}?.second?: "Sinyal";Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(mineSent)"♡" else "♥",color=if(mineSent)Violet else Rose,fontSize=20.sp);Column(Modifier.weight(1f).padding(start=9.dp)){Text((if(mineSent)"Kamu mengirim " else "Pasangan mengirim ")+label,color=Color.White,fontSize=10.sp);Text(formatPulseTime(pulse.created_at),color=Muted,fontSize=9.sp)};Text("♥".repeat(pulse.intensity.coerceIn(1,5)),color=Rose,fontSize=9.sp)};HorizontalDivider(color=Line)}
+    pulses.take(8).forEach { pulse->val mineSent=pulse.sender_id==uid;val label=pulseChoices.firstOrNull{it.first==pulse.pulse_type}?.second?: "Sinyal";Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(mineSent)"♡" else "♥",color=if(mineSent)Violet else Rose,fontSize=20.sp);Column(Modifier.weight(1f).padding(start=9.dp)){Text((if(mineSent)"Kamu mengirim " else "Pasangan mengirim ")+label,color=Color.White,fontSize=10.sp);Text(formatNativePulseTime(pulse.created_at),color=Muted,fontSize=9.sp)};Text("♥".repeat(pulse.intensity.coerceIn(1,5)),color=Rose,fontSize=9.sp)};HorizontalDivider(color=Line)}
    }
   }
   if(loading)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Violet,trackColor=Panel2)
