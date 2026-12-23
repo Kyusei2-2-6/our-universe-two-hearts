@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -57,7 +56,6 @@ internal fun NativeRemotePairingCard() {
     var busyId by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var activeConnection by remember { mutableStateOf<NativeRemoteConnectionCoordinator?>(null) }
     var connectionState by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
@@ -189,54 +187,19 @@ internal fun NativeRemotePairingCard() {
 
     fun connectToPair(pair: JsonObject) {
         val own = ownDevice ?: run { errorMessage = "Perangkat ini belum terdaftar."; return }
-        val sessionId = pair["session_id"]?.jsonPrimitive?.content ?: return
-        val ephemeral = ephemeralKeys[sessionId] ?: run {
-            errorMessage = "Kunci sesi pairing tidak tersedia di memori HP ini. Ulangi pairing di kedua HP sebelum menyambungkan."
+        val pairId = pair["id"]?.jsonPrimitive?.content ?: return
+        val sessionId = pair["session_id"]?.jsonPrimitive?.content.orEmpty()
+        if (!ephemeralKeys.containsKey(sessionId)) {
+            errorMessage = "Kunci sesi aman belum tersedia. Buka ulang pairing di kedua HP."
             return
         }
         scope.launch {
-            busyId = pair["id"]?.jsonPrimitive?.content
+            busyId = pairId
             errorMessage = null
             try {
-                activeConnection?.close()
-                connectionState = "Mempersiapkan koneksi aman…"
-                val coordinator = NativeRemoteConnectionCoordinator(
-                    context = context,
-                    deviceId = own.id,
-                    pair = pair,
-                    localEphemeralKeyPair = ephemeral,
-                    listener = object : NativeRemoteConnectionCoordinator.Listener {
-                        override fun onConnectionState(state: org.webrtc.PeerConnection.IceConnectionState) {
-                            scope.launch {
-                                connectionState = when (state) {
-                                    org.webrtc.PeerConnection.IceConnectionState.CONNECTED,
-                                    org.webrtc.PeerConnection.IceConnectionState.COMPLETED -> "Terhubung langsung · kanal terenkripsi aktif"
-                                    org.webrtc.PeerConnection.IceConnectionState.CHECKING -> "Mencari jalur P2P…"
-                                    org.webrtc.PeerConnection.IceConnectionState.DISCONNECTED -> "Koneksi terputus sementara"
-                                    org.webrtc.PeerConnection.IceConnectionState.FAILED -> "Koneksi gagal"
-                                    org.webrtc.PeerConnection.IceConnectionState.CLOSED -> "Koneksi ditutup"
-                                    else -> "Menyiapkan jalur jaringan…"
-                                }
-                            }
-                        }
-
-                        override fun onMessage(plaintext: ByteArray) {
-                            scope.launch {
-                                connectionState = "Data terenkripsi diterima (${plaintext.size} byte)"
-                            }
-                        }
-
-                        override fun onFailure(message: String) {
-                            scope.launch {
-                                connectionState = "Koneksi gagal: $message"
-                                errorMessage = message
-                            }
-                        }
-                    }
-                )
-                activeConnection = coordinator
-                coordinator.start()
-                message = "Permintaan koneksi P2P aman dimulai."
+                NativeRemoteAgentService.connect(context, own.id, pairId)
+                connectionState = "Layanan foreground sedang menyiapkan koneksi aman…"
+                message = "Koneksi dijalankan oleh agent native dan dapat bertahan saat halaman ditutup."
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Tidak dapat memulai koneksi P2P."
             } finally {
@@ -245,15 +208,14 @@ internal fun NativeRemotePairingCard() {
         }
     }
 
-    DisposableEffect(activeConnection) {
-        onDispose { activeConnection?.close() }
-    }
-
     LaunchedEffect(Unit) {
         refresh()
+        var ticks = 0
         while (true) {
-            delay(2500)
-            if (!loading) pollSessions()
+            delay(1000)
+            connectionState = NativeRemoteAgentService.connectionStatus
+            ticks += 1
+            if (!loading && ticks % 3 == 0) pollSessions()
         }
     }
 
@@ -353,12 +315,11 @@ internal fun NativeRemotePairingCard() {
             connectionState?.let { state ->
                 Text(state, color = if (state.contains("Terhubung")) Aqua else Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            if (activeConnection != null) {
+            if (NativeRemoteAgentService.isRunning && connectionState != "Agent aktif · tidak ada koneksi remote") {
                 OutlinedButton(
                     onClick = {
-                        activeConnection?.close()
-                        activeConnection = null
-                        connectionState = "Koneksi diputus."
+                        NativeRemoteAgentService.disconnect(context)
+                        connectionState = "Memutuskan koneksi…"
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Putuskan koneksi", color = Rose, fontSize = 10.sp) }
