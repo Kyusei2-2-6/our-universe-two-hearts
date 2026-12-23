@@ -263,7 +263,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
             var expanded by remember { mutableStateOf(false) }
             Box { OutlinedButton(onClick = { expanded = true }) { Text("Jenis: " + postType) }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    listOf("memory", "note", "letter", "wish", "timeline").forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { postType = type; expanded = false }) }
+                    listOf("memory", "gallery", "note", "letter", "wish", "timeline").forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { postType = type; expanded = false }) }
                 }
             }
             OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (postPhotoUri == null) "＋ Tambah foto" else "Ganti foto pilihan") }
