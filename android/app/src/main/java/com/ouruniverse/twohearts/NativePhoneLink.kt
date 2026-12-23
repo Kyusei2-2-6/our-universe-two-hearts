@@ -141,7 +141,8 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
-            "Pairing aman antara dua HP dan akun Melly",
+            "Pairing dua arah dan identitas perangkat via Android Keystore",
+            "Koneksi P2P WebRTC terenkripsi dengan konfigurasi STUN/TURN",
             "File manager dan transfer file native",
             "Live screen melalui MediaProjection Android",
             "Remote control melalui AccessibilityService dengan persetujuan pemilik"
@@ -158,7 +159,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
 
         Spacer(Modifier.height(4.dp))
         Text(
-            "Catatan: agent tahap awal ini hanya mengelola lifecycle foreground service. Belum membuka koneksi jaringan, membagikan layar, menerima sentuhan, atau mengakses file dari jarak jauh.",
+            "Catatan: koneksi P2P terenkripsi kini tersedia dari halaman pairing selama sesi aplikasi aktif. Foreground agent belum mengelola sesi jaringan secara mandiri di latar belakang. Live screen, akses/transfer file, dan remote control belum diaktifkan.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
     }
