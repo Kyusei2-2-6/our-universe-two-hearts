@@ -163,27 +163,27 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         NativeRemoteScreenShareCard()
         NativeRemoteControlConsentCard()
 
-        Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-        listOf(
-            "Pairing dua arah dan identitas perangkat via Android Keystore",
-            "Koneksi P2P WebRTC terenkripsi dengan konfigurasi STUN/TURN",
-            "Remote control melalui AccessibilityService dengan persetujuan pemilik"
-        ).forEachIndexed { index, item ->
-            Row(
-                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(14.dp)).padding(13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("0${index + 1}", color = Violet, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text(item, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel2)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("PERSIAPAN DUA PERANGKAT", color = Violet, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Login pada Universe yang sama, daftarkan dan pair kedua HP, aktifkan agent pada keduanya, lalu pilih folder yang boleh diakses.",
+                    color = Color.White, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Text(
+                    "Untuk live screen, pemilik HP tujuan harus menyetujui dialog MediaProjection Android. Untuk remote control, pemilik juga harus mengaktifkan Deyandary Remote Control di Pengaturan Aksesibilitas dan menyalakan izin sesi.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Text(
+                    "Kesiapan produksi masih memerlukan penerapan migrasi dan Edge Functions Supabase, konfigurasi server TURN untuk jaringan yang tidak bisa P2P langsung, serta pengujian nyata pada kedua HP.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
         }
-
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Catatan: koneksi P2P terenkripsi kini tersedia dari halaman pairing selama sesi aplikasi aktif. Foreground agent belum mengelola sesi jaringan secara mandiri di latar belakang. Live screen, akses/transfer file, dan remote control belum diaktifkan.",
-            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-        )
     }
 }
 
