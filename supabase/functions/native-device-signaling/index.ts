@@ -80,15 +80,29 @@ Deno.serve(async request => {
       const pairById = new Map(pairs.map((pair: any) => [pair.id, pair]));
       const userIds = [...new Set(pairs.flatMap((pair: any) => [pair.user_a_id, pair.user_b_id]))];
       const universeIds = [...new Set(pairs.map((pair: any) => pair.universe_id))];
-      const { data: memberships, error: membershipError } = await admin.from('universe_members')
-        .select('universe_id,user_id').in('universe_id', universeIds).in('user_id', userIds);
+      const deviceIds = [...new Set(pairs.flatMap((pair: any) => [pair.device_a_id, pair.device_b_id]))];
+      const [{ data: memberships, error: membershipError }, { data: enrolledDevices, error: enrolledError }] =
+        await Promise.all([
+          admin.from('universe_members').select('universe_id,user_id')
+            .in('universe_id', universeIds).in('user_id', userIds),
+          admin.from('remote_device_enrollments').select('id,user_id,universe_id,state')
+            .in('id', deviceIds).eq('state', 'pending')
+        ]);
       failIf(membershipError);
+      failIf(enrolledError);
       const membershipKeys = new Set((memberships || []).map((row: any) => `${row.universe_id}:${row.user_id}`));
+      const enrolledById = new Map((enrolledDevices || []).map((row: any) => [row.id, row]));
 
       const allowedSignals = inbox.filter((signal: any) => {
         const pair: any = pairById.get(signal.pair_id);
         if (!pair || ![pair.device_a_id, pair.device_b_id].includes(deviceId)) return false;
+        const deviceA: any = enrolledById.get(pair.device_a_id);
+        const deviceB: any = enrolledById.get(pair.device_b_id);
+        if (!deviceA || !deviceB ||
+            deviceA.user_id !== pair.user_a_id || deviceB.user_id !== pair.user_b_id ||
+            deviceA.universe_id !== pair.universe_id || deviceB.universe_id !== pair.universe_id) return false;
         const senderIsA = pair.device_a_id === signal.sender_device_id;
+        if (!senderIsA && pair.device_b_id !== signal.sender_device_id) return false;
         const senderUserId = senderIsA ? pair.user_a_id : pair.user_b_id;
         const recipientUserId = pair.device_a_id === deviceId ? pair.user_a_id : pair.user_b_id;
         return senderUserId !== recipientUserId &&
