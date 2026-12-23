@@ -236,7 +236,8 @@ private fun OurUniverseApp() {
                         Tab.Home -> HomeScreen(
                             onUniverse = { tab = Tab.Universe },
                             onCreate = { tab = Tab.Create },
-                            onProfile = { tab = Tab.Profile }
+                            onProfile = { tab = Tab.Profile },
+                            onBond = { openedOurBond = true }
                         )
                         Tab.Universe -> NativeUniverseScreen(onGame = { openedGame = it }, onCalendar = { openedCalendar = true }, onCollection = { openedCollection = it }, onCreateType = { openedCreateType = it }, onMusic = { openedMusic = true }, onDailyQuestion = { openedDailyQuestion = true }, onSecretRoom = { openedSecretRoom = true }, onCoupleConnect = { openedCoupleConnect = true }, onOurBond = { openedOurBond = true }, onHeartbeat = { openedHeartbeat = true }, onCosmicScanner = { openedCosmicScanner = true }, onPhoneLink = { openedPhoneLink = true }, onLocation = { openedLocation = true }, onTimeline = { openedTimeline = true }, onTimeCapsules = { openedTimeCapsules = true }, onSkyTonight = { openedSkyTonight = true }, onPlanets = { openedPlanets = true })
                         Tab.Create -> NativeCreateScreen()
@@ -250,7 +251,7 @@ private fun OurUniverseApp() {
 }
 
 @Composable
-private fun HomeScreen(onUniverse: () -> Unit, onCreate: () -> Unit, onProfile: () -> Unit) {
+private fun HomeScreen(onUniverse: () -> Unit, onCreate: () -> Unit, onProfile: () -> Unit, onBond: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -269,15 +270,7 @@ private fun HomeScreen(onUniverse: () -> Unit, onCreate: () -> Unit, onProfile: 
         Spacer(Modifier.height(15.dp))
         Text("YOUR TWO-PERSON SPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(11.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CoupleAvatar("You", Violet)
-            Spacer(Modifier.width(10.dp))
-            Icon(Icons.Rounded.Favorite, null, tint = Rose, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(10.dp))
-            CoupleAvatar("Your person", Rose)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onUniverse) { Text("Open space", color = Violet, fontSize = 11.sp) }
-        }
+        NativeLivingHomeSummary(onOpenUniverse = onUniverse, onOpenBond = onBond)
         Spacer(Modifier.height(19.dp))
         HeroCard()
         Spacer(Modifier.height(23.dp))
