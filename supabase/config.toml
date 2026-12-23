@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.native-device-signaling]
 verify_jwt = true
+
+[functions.native-device-ice-config]
+verify_jwt = true
