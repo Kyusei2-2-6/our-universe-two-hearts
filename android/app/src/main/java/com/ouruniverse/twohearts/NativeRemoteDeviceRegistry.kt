@@ -79,7 +79,7 @@ internal object NativeRemoteDeviceRegistry {
         val universeId = NativeUniverseRepository.currentUniverseId()
         return DeyandaryBackend.client.from("remote_device_enrollments").select {
             filter { eq("universe_id", universeId) }
-        }.decodeList()
+        }.decodeList<NativeRemoteDeviceEnrollment>()
     }
 }
 
