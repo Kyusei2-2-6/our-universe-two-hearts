@@ -2,6 +2,7 @@ package com.ouruniverse.twohearts
 
 import android.content.Context
 import android.util.Base64
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,8 @@ internal class NativeRemoteFileTransferProtocol(
         val path: String,
         val expectedBytes: Long,
         var receivedBytes: Long = 0,
-        var nextSequence: Int = 0
+        var nextSequence: Int = 0,
+        @Volatile var lastActivityAtMillis: Long = SystemClock.elapsedRealtime()
     )
 
     private val appContext = context.applicationContext
@@ -62,6 +64,23 @@ internal class NativeRemoteFileTransferProtocol(
     init {
         scope.launch {
             for (frame in messageQueue) processMessage(frame)
+        }
+        scope.launch {
+            while (true) {
+                delay(TRANSFER_IDLE_TIMEOUT_MS / 2)
+                val now = SystemClock.elapsedRealtime()
+                incoming.entries.forEach { (transferId, transfer) ->
+                    synchronized(transfer) {
+                        if (now - transfer.lastActivityAtMillis >= TRANSFER_IDLE_TIMEOUT_MS &&
+                            incoming.remove(transferId, transfer)
+                        ) {
+                            runCatching { transfer.output.close() }
+                            runCatching { NativeRemoteFileAccess.delete(appContext, transfer.path) }
+                            listener.onTransferStatus(transferId, "Transfer dibatalkan karena tidak ada aktivitas.")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -312,21 +331,25 @@ internal class NativeRemoteFileTransferProtocol(
     private suspend fun handleTransferChunk(message: JsonObject) {
         val transferId = field(message, "transfer_id")
         val transfer = incoming[transferId] ?: error("Transfer file tidak ditemukan.")
-        val sequence = message["sequence"]?.jsonPrimitive?.intOrNull
-            ?: error("Nomor urut chunk tidak valid.")
-        check(sequence == transfer.nextSequence) { "Urutan chunk tidak valid." }
-        val encoded = field(message, "data")
-        val chunk = Base64.decode(encoded, Base64.NO_WRAP)
-        try {
-            require(chunk.isNotEmpty() && chunk.size <= CHUNK_BYTES) { "Ukuran chunk tidak valid." }
-            require(transfer.receivedBytes + chunk.size <= transfer.expectedBytes) {
-                "Data yang diterima melebihi ukuran file."
+        synchronized(transfer) {
+            check(incoming[transferId] === transfer) { "Transfer file sudah kedaluwarsa." }
+            val sequence = message["sequence"]?.jsonPrimitive?.intOrNull
+                ?: error("Nomor urut chunk tidak valid.")
+            check(sequence == transfer.nextSequence) { "Urutan chunk tidak valid." }
+            val encoded = field(message, "data")
+            val chunk = Base64.decode(encoded, Base64.NO_WRAP)
+            try {
+                require(chunk.isNotEmpty() && chunk.size <= CHUNK_BYTES) { "Ukuran chunk tidak valid." }
+                require(transfer.receivedBytes + chunk.size <= transfer.expectedBytes) {
+                    "Data yang diterima melebihi ukuran file."
+                }
+                transfer.output.write(chunk)
+                transfer.receivedBytes += chunk.size
+                transfer.nextSequence += 1
+                transfer.lastActivityAtMillis = SystemClock.elapsedRealtime()
+            } finally {
+                chunk.fill(0)
             }
-            transfer.output.write(chunk)
-            transfer.receivedBytes += chunk.size
-            transfer.nextSequence += 1
-        } finally {
-            chunk.fill(0)
         }
     }
 
@@ -441,5 +464,6 @@ internal class NativeRemoteFileTransferProtocol(
         const val SEND_RETRY_DELAY_MS = 25L
         const val RECEIVED_DIRECTORY = "Received"
         const val MAX_DIRECTORY_ENTRIES = 200
+        const val TRANSFER_IDLE_TIMEOUT_MS = 60_000L
     }
 }
