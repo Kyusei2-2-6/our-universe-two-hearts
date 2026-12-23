@@ -163,25 +163,27 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         NativeRemoteScreenShareCard()
         NativeRemoteControlConsentCard()
 
-        Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+        Text("FITUR REMOTE ACCESS", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
-            "Pairing dua arah dan identitas perangkat via Android Keystore",
-            "Koneksi P2P WebRTC terenkripsi dengan konfigurasi STUN/TURN",
-            "Remote control melalui AccessibilityService dengan persetujuan pemilik"
+            "Pairing dua arah dengan identitas perangkat Android Keystore",
+            "Koneksi WebRTC P2P dengan frame terenkripsi dan konfigurasi STUN/TURN",
+            "Penjelajahan serta transfer file dalam folder yang disetujui pemilik",
+            "Live screen melalui izin MediaProjection Android",
+            "Kontrol layar melalui AccessibilityService dan persetujuan per sesi"
         ).forEachIndexed { index, item ->
             Row(
                 Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(14.dp)).padding(13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("0${index + 1}", color = Violet, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("0${index + 1}", color = Aqua, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text(item, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
 
         Spacer(Modifier.height(4.dp))
         Text(
-            "Catatan: koneksi P2P terenkripsi kini tersedia dari halaman pairing selama sesi aplikasi aktif. Foreground agent belum mengelola sesi jaringan secara mandiri di latar belakang. Live screen, akses/transfer file, dan remote control belum diaktifkan.",
+            "Catatan kesiapan: komponen native sudah tersedia di aplikasi, tetapi koneksi antar-HP tetap memerlukan pairing aktif dan konfigurasi backend Supabase yang sesuai. TURN relay memerlukan server coturn serta secret di Supabase; tanpa itu aplikasi mencoba jalur STUN langsung. Pengujian nyata antara kedua HP masih diperlukan.",
             color = Muted, fontSize = 10.sp, lineHeight = 15.sp
         )
     }
