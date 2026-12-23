@@ -77,20 +77,27 @@ Deno.serve(async request => {
       return json({ error: 'Kedua akun harus masih menjadi anggota Universe yang sama.' }, 403);
     }
 
-    const cutoff = new Date(Date.now() - 60_000).toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    // Keep the audit table bounded; only expired leases are eligible for cleanup.
+    await admin.from('remote_device_ice_leases').delete().lt('expires_at', nowIso);
+    const cutoff = new Date(now.getTime() - 60_000).toISOString();
     const { count, error: rateError } = await admin.from('remote_device_ice_leases')
       .select('id', { count: 'exact', head: true }).eq('device_id', deviceId).gt('created_at', cutoff);
     failIf(rateError);
     if ((count || 0) >= 10) return json({ error: 'Terlalu banyak permintaan konfigurasi jaringan. Coba lagi sebentar.' }, 429);
 
-    const ttl = Math.min(900, Math.max(120, Number(Deno.env.get('TURN_TTL_SECONDS') || '600')));
-    const expiresAt = Math.floor(Date.now() / 1000) + ttl;
-    const username = `${expiresAt}:${user.id}:${device.id}`;
-    const credential = await turnCredential(env('TURN_SHARED_SECRET'), username);
+    const configuredTtl = Number(Deno.env.get('TURN_TTL_SECONDS') || '600');
+    const ttl = Number.isFinite(configuredTtl)
+      ? Math.min(900, Math.max(120, Math.floor(configuredTtl)))
+      : 600;
     const urls = env('TURN_URLS').split(',').map(value => value.trim()).filter(Boolean);
     if (!urls.length || urls.some(value => !/^turns?:/i.test(value))) {
       return json({ error: 'TURN_URLS harus berisi satu atau lebih URL TURN yang valid.' }, 503);
     }
+    const expiresAt = Math.floor(Date.now() / 1000) + ttl;
+    const username = `${expiresAt}:${user.id}:${device.id}`;
+    const credential = await turnCredential(env('TURN_SHARED_SECRET'), username);
 
     const { error: leaseError } = await admin.from('remote_device_ice_leases').insert({
       pair_id: pair.id, device_id: device.id, user_id: user.id,
