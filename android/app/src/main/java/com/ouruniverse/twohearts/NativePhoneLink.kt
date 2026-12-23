@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
@@ -148,12 +150,12 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         NativeRemoteDeviceRegistryCard()
         NativeRemotePairingCard()
         NativeRemoteSharedFolderCard()
+        NativeRemoteFileManagerCard()
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
             "Pairing dua arah dan identitas perangkat via Android Keystore",
             "Koneksi P2P WebRTC terenkripsi dengan konfigurasi STUN/TURN",
-            "File manager dan transfer file native",
             "Live screen melalui MediaProjection Android",
             "Remote control melalui AccessibilityService dengan persetujuan pemilik"
         ).forEachIndexed { index, item ->
@@ -261,9 +263,202 @@ private fun NativeRemoteSharedFolderCard() {
             }
             error?.let { Text(it, color = Rose, fontSize = 10.sp, lineHeight = 14.sp) }
             Text(
-                "Ini adalah izin lokal yang disiapkan untuk file manager remote. Transfer file melalui koneksi P2P belum diaktifkan.",
+                "Folder ini menjadi batas akses file untuk penelusuran dan transfer terenkripsi melalui koneksi P2P.",
                 color = Muted, fontSize = 9.sp, lineHeight = 14.sp
             )
+        }
+    }
+}
+
+
+@Composable
+private fun NativeRemoteFileManagerCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var connectionStatus by remember { mutableStateOf(NativeRemoteAgentService.connectionStatus) }
+    var remotePath by remember { mutableStateOf("") }
+    var remoteEntries by remember { mutableStateOf<List<NativeRemoteFileAccess.Entry>>(emptyList()) }
+    var localPath by remember { mutableStateOf("") }
+    var localEntries by remember { mutableStateOf<List<NativeRemoteFileAccess.Entry>>(emptyList()) }
+    var transferStatus by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val approvedFolder = NativeRemoteFileAccess.approvedFolderName(context)
+    val connected = connectionStatus.startsWith("Koneksi P2P aktif")
+
+    val transferListener = remember {
+        object : NativeRemoteFileTransferProtocol.Listener {
+            override fun onDirectory(path: String, entries: List<NativeRemoteFileAccess.Entry>) {
+                scope.launch {
+                    remotePath = path
+                    remoteEntries = entries
+                    error = null
+                }
+            }
+
+            override fun onTransferStatus(transferId: String, status: String) {
+                scope.launch { transferStatus = status }
+            }
+
+            override fun onError(message: String) {
+                scope.launch { error = message }
+            }
+        }
+    }
+
+    DisposableEffect(transferListener) {
+        NativeRemoteAgentService.setFileTransferListener(transferListener)
+        onDispose { NativeRemoteAgentService.setFileTransferListener(null) }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            connectionStatus = NativeRemoteAgentService.connectionStatus
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    LaunchedEffect(localPath, approvedFolder) {
+        if (approvedFolder == null) {
+            localEntries = emptyList()
+        } else {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { NativeRemoteFileAccess.list(context, localPath) }
+            }
+            result.onSuccess {
+                localEntries = it
+                error = null
+            }.onFailure {
+                localEntries = emptyList()
+                error = it.message ?: "Folder lokal tidak dapat dibaca."
+            }
+        }
+    }
+
+    fun requestRemote(path: String) {
+        val requestId = NativeRemoteAgentService.requestRemoteDirectory(path)
+        if (requestId == null) error = "Koneksi agent belum siap."
+        else {
+            remotePath = path
+            transferStatus = "Memuat folder perangkat pasangan…"
+            error = null
+        }
+    }
+
+    fun parent(path: String): String = path.substringBeforeLast('/', "")
+
+    fun sizeLabel(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+        else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("FILE MANAGER REMOTE", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+            Text("Pertukaran file antar-HP", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (connected) "Kanal terenkripsi aktif. File hanya dapat diakses dalam folder yang disetujui masing-masing pemilik."
+                else "Sambungkan kedua HP melalui agent foreground terlebih dahulu.",
+                color = if (connected) Aqua else Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+
+            Button(
+                onClick = { requestRemote(remotePath) },
+                enabled = connected && approvedFolder != null,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
+            ) { Text("Muat folder perangkat pasangan") }
+
+            Text("PERANGKAT PASANGAN", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("/${remotePath}", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                if (remotePath.isNotBlank()) {
+                    TextButton(onClick = { requestRemote(parent(remotePath)) }) {
+                        Text("Naik", color = Aqua, fontSize = 10.sp)
+                    }
+                }
+            }
+            if (remoteEntries.isEmpty()) {
+                Text("Belum ada daftar folder. Tekan muat folder setelah koneksi aktif.", color = Muted, fontSize = 10.sp)
+            } else {
+                remoteEntries.take(30).forEach { entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(if (entry.isDirectory) "▣" else "▤", color = if (entry.isDirectory) Aqua else Violet, fontSize = 15.sp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(entry.name, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                            if (!entry.isDirectory) Text(sizeLabel(entry.sizeBytes), color = Muted, fontSize = 8.sp)
+                        }
+                        TextButton(
+                            onClick = {
+                                if (entry.isDirectory) requestRemote(entry.relativePath)
+                                else {
+                                    val id = NativeRemoteAgentService.downloadRemoteFile(entry.relativePath)
+                                    if (id == null) error = "Koneksi file remote belum siap."
+                                    else transferStatus = "Meminta ${entry.name}…"
+                                }
+                            },
+                            enabled = connected
+                        ) { Text(if (entry.isDirectory) "Buka" else "Unduh", color = Aqua, fontSize = 9.sp) }
+                    }
+                }
+                if (remoteEntries.size > 30) Text("Menampilkan 30 dari ${remoteEntries.size} item.", color = Muted, fontSize = 8.sp)
+            }
+
+            Divider(color = Panel2)
+            Text("FILE DI HP INI", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(approvedFolder ?: "Pilih folder yang diizinkan di kartu atas.", color = Muted, fontSize = 9.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (localPath.isBlank()) "/" else "/$localPath", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                if (localPath.isNotBlank()) {
+                    TextButton(onClick = { localPath = parent(localPath) }) {
+                        Text("Naik", color = Aqua, fontSize = 10.sp)
+                    }
+                }
+            }
+            if (localEntries.isEmpty()) {
+                Text("Folder ini kosong atau belum dipilih.", color = Muted, fontSize = 10.sp)
+            } else {
+                localEntries.take(30).forEach { entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(if (entry.isDirectory) "▣" else "▤", color = if (entry.isDirectory) Aqua else Violet, fontSize = 15.sp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(entry.name, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                            if (!entry.isDirectory) Text(sizeLabel(entry.sizeBytes), color = Muted, fontSize = 8.sp)
+                        }
+                        TextButton(
+                            onClick = {
+                                if (entry.isDirectory) localPath = entry.relativePath
+                                else {
+                                    val destination = listOf(remotePath, entry.name).filter { it.isNotBlank() }.joinToString("/")
+                                    val id = NativeRemoteAgentService.uploadLocalFile(entry.relativePath, destination)
+                                    if (id == null) error = "Koneksi file remote belum siap."
+                                    else transferStatus = "Mengirim ${entry.name}…"
+                                }
+                            },
+                            enabled = if (entry.isDirectory) true else connected
+                        ) { Text(if (entry.isDirectory) "Buka" else "Kirim", color = Aqua, fontSize = 9.sp) }
+                    }
+                }
+                if (localEntries.size > 30) Text("Menampilkan 30 dari ${localEntries.size} item.", color = Muted, fontSize = 8.sp)
+            }
+
+            transferStatus?.let { Text(it, color = Aqua, fontSize = 9.sp, lineHeight = 14.sp) }
+            error?.let { Text(it, color = Rose, fontSize = 9.sp, lineHeight = 14.sp) }
         }
     }
 }
