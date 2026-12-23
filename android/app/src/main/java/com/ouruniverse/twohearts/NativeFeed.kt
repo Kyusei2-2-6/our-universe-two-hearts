@@ -419,7 +419,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
 
 
 @Composable
-private fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
+internal fun NativeAttachmentImage(path: String, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
     var image by remember(path, thumbnail) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var failed by remember(path, thumbnail) { mutableStateOf(false) }
 

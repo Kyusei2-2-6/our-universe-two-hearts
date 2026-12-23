@@ -13,6 +13,12 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +80,7 @@ private object NativePlanetsRepository {
         })
     }
 
-    suspend fun createPost(universeId: String, userId: String, planetId: String, title: String, body: String, type: String, story: Boolean) {
+    suspend fun createPost(universeId: String, userId: String, planetId: String, title: String, body: String, type: String, story: Boolean): String {
         val entryId = UUID.randomUUID().toString()
         DeyandaryBackend.client.from("entries").insert(buildJsonObject {
             put("id", entryId); put("universe_id", universeId); put("created_by", userId); put("updated_by", userId)
@@ -95,6 +101,7 @@ private object NativePlanetsRepository {
             runCatching { DeyandaryBackend.client.from("entries").delete { filter { eq("id", entryId) } } }
             throw error
         }
+        return entryId
     }
 }
 
@@ -106,6 +113,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var selected by remember { mutableStateOf<NativePlanet?>(null) }
     var posts by remember { mutableStateOf<List<NativePlanetEntry>>(emptyList()) }
     var stories by remember { mutableStateOf<List<NativePlanetStory>>(emptyList()) }
+    var planetAttachments by remember { mutableStateOf<List<NativeFeedAttachment>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -117,6 +125,9 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var postBody by remember { mutableStateOf("") }
     var postType by remember { mutableStateOf("memory") }
     var asStory by remember { mutableStateOf(false) }
+    var postPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> postPhotoUri = uri }
     var planetQuery by remember { mutableStateOf("") }
     var postQuery by remember { mutableStateOf("") }
     var postCategory by remember { mutableStateOf("Semua") }
@@ -132,7 +143,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 planets = NativePlanetsRepository.planets(uid)
                 selected?.let { current ->
                     selected = planets.firstOrNull { it.id == current.id }
-                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(current.id) }
+                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(current.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                 }
             } catch (e: Exception) { error = e.message ?: "Planet belum dapat dimuat." }
             finally { loading = false }
@@ -173,7 +184,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         selected = planet
                         scope.launch {
                             loading = true
-                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(planet.id) }
+                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(planet.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                             catch (e: Exception) { error = e.message }
                             finally { loading = false }
                         }
@@ -222,6 +233,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                             Text(entry.type.uppercase(), color = Aqua, fontSize = 9.sp, letterSpacing = 1.2.sp)
                             Text(entry.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             entry.body?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, lineHeight = 18.sp) }
+                            planetAttachments.filter { it.entry_id == entry.id && it.kind == "image" }.forEach { attachment -> NativeAttachmentImage(attachment.file_path) }
                         }
                     }
                 }
@@ -251,16 +263,32 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
             var expanded by remember { mutableStateOf(false) }
             Box { OutlinedButton(onClick = { expanded = true }) { Text("Jenis: " + postType) }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    listOf("memory", "note", "letter", "wish", "timeline").forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { postType = type; expanded = false }) }
+                    listOf("memory", "gallery", "note", "letter", "wish", "timeline").forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { postType = type; expanded = false }) }
                 }
             }
+            OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (postPhotoUri == null) "＋ Tambah foto" else "Ganti foto pilihan") }
+            postPhotoUri?.let { uri -> Text("Foto dipilih: ${uri.lastPathSegment ?: "gambar"}", color = Aqua, fontSize = 10.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = asStory, onCheckedChange = { asStory = it }); Text("Tambahkan ke story 24 jam", color = Muted, fontSize = 11.sp) }
         } },
         confirmButton = { TextButton(enabled = !busy && postTitle.isNotBlank() && postBody.isNotBlank(), onClick = {
             scope.launch { busy = true; try {
                 val planet = selected ?: error("Planet tidak dipilih.")
-                NativePlanetsRepository.createPost(universeId ?: NativeUniverseRepository.currentUniverseId(), userId ?: error("Sesi akun tidak ditemukan."), planet.id, postTitle, postBody, postType, asStory)
-                showPostForm = false; postTitle = ""; postBody = ""; asStory = false; refresh()
+                val uid = universeId ?: NativeUniverseRepository.currentUniverseId()
+                val author = userId ?: error("Sesi akun tidak ditemukan.")
+                val entryId = NativePlanetsRepository.createPost(uid, author, planet.id, postTitle, postBody, postType, asStory)
+                var photoWarning: String? = null
+                postPhotoUri?.let { uri ->
+                    try {
+                        val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Foto tidak dapat dibaca.")
+                        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "planet-photo"
+                        NativeAttachmentsRepository.uploadImage(uid, entryId, author, name, mime, bytes)
+                    } catch (uploadError: Exception) {
+                        photoWarning = "Postingan tersimpan, tetapi foto gagal diunggah: " + (uploadError.message ?: "coba lagi nanti")
+                    }
+                }
+                showPostForm = false; postTitle = ""; postBody = ""; asStory = false; postPhotoUri = null; refresh()
+                if (photoWarning != null) error = photoWarning
             } catch (e: Exception) { error = e.message } finally { busy = false } }
         }) { Text(if (busy) "Menyimpan…" else "Bagikan") } },
         dismissButton = { TextButton(onClick = { showPostForm = false }) { Text("Batal") } }
