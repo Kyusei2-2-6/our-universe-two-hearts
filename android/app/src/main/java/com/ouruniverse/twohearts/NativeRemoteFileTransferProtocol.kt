@@ -390,7 +390,7 @@ internal class NativeRemoteFileTransferProtocol(
     }
 
     private fun safeFileName(name: String): String {
-        val cleaned = name.replace('/', '_').replace('\\\\', '_').trim()
+        val cleaned = name.replace('/', '_').replace('\\', '_').trim()
         require(cleaned.isNotBlank() && cleaned != "." && cleaned != ".." && cleaned.length <= 180) {
             "Nama file tidak valid."
         }
