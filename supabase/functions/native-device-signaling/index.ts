@@ -57,10 +57,13 @@ Deno.serve(async request => {
 
     if (action === 'poll') {
       const now = new Date().toISOString();
-      const { data: inbox, error } = await admin.from('remote_device_signals')
+      let inboxQuery = admin.from('remote_device_signals')
         .select('id,pair_id,sender_device_id,kind,payload,created_at,expires_at')
         .eq('recipient_device_id', deviceId).is('consumed_at', null)
-        .gt('expires_at', now).order('created_at', { ascending: true }).limit(50);
+        .gt('expires_at', now);
+      if (uuid(body.pair_id)) inboxQuery = inboxQuery.eq('pair_id', body.pair_id);
+      const { data: inbox, error } = await inboxQuery
+        .order('created_at', { ascending: true }).limit(50);
       failIf(error);
       if (!inbox?.length) return json({ signals: [] });
 
