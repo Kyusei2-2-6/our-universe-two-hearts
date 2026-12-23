@@ -51,6 +51,10 @@ class NativeRemoteAgentService : Service() {
         fun onFrame(width: Int, height: Int, jpeg: ByteArray)
     }
 
+    interface RemoteControlPermissionListener {
+        fun onPermissionChanged(allowed: Boolean)
+    }
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
     @Volatile private var fileTransfer: NativeRemoteFileTransferProtocol? = null
@@ -248,6 +252,8 @@ class NativeRemoteAgentService : Service() {
         coordinator?.close()
         coordinator = null
         activeCoordinator = null
+        remotePeerControlAllowed = false
+        remoteControlPermissionUiListener?.onPermissionChanged(false)
         if (clearSavedPair) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DEVICE_ID)
@@ -386,7 +392,7 @@ class NativeRemoteAgentService : Service() {
             put("jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         }.toString().toByteArray(Charsets.UTF_8)
         try {
-            coordinator?.send(payload)
+            runCatching { coordinator?.send(payload) }
         } finally {
             payload.fill(0)
         }
@@ -396,6 +402,14 @@ class NativeRemoteAgentService : Service() {
         val type = runCatching {
             Json.parseToJsonElement(plaintext.decodeToString()).jsonObject["type"]?.jsonPrimitive?.content
         }.getOrNull()
+        if (type == "control.permission") {
+            val allowed = runCatching {
+                Json.parseToJsonElement(plaintext.decodeToString()).jsonObject["allowed"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+            }.getOrDefault(false)
+            remotePeerControlAllowed = allowed
+            remoteControlPermissionUiListener?.onPermissionChanged(allowed)
+            return
+        }
         if (type?.startsWith("control.") == true) {
             handleRemoteControl(plaintext)
             return
@@ -465,7 +479,10 @@ class NativeRemoteAgentService : Service() {
 
     private fun stopScreenCaptureInternal(stopProjection: Boolean = true) {
         isScreenSharing = false
-        remoteControlAllowed = false
+        if (remoteControlAllowed) {
+            remoteControlAllowed = false
+            sendControlPermission(false)
+        }
         val projection = mediaProjection
         mediaProjection = null
         virtualDisplay?.release()
@@ -557,19 +574,40 @@ class NativeRemoteAgentService : Service() {
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
         @Volatile private var activeCoordinator: NativeRemoteConnectionCoordinator? = null
+        @Volatile private var remoteControlPermissionUiListener: RemoteControlPermissionListener? = null
+        @Volatile var remotePeerControlAllowed: Boolean = false
+            private set
         @Volatile var remoteControlAllowed: Boolean = false
             private set
 
+        internal fun setRemoteControlPermissionListener(listener: RemoteControlPermissionListener?) {
+            remoteControlPermissionUiListener = listener
+            listener?.onPermissionChanged(remotePeerControlAllowed)
+        }
+
         fun setRemoteControlAllowed(allowed: Boolean): Boolean {
             remoteControlAllowed = allowed && isScreenSharing && NativeRemoteControlAccessibilityService.isAvailable()
+            sendControlPermission(remoteControlAllowed)
             return remoteControlAllowed
+        }
+
+        private fun sendControlPermission(allowed: Boolean) {
+            val bytes = buildJsonObject {
+                put("type", "control.permission")
+                put("allowed", allowed)
+            }.toString().toByteArray(Charsets.UTF_8)
+            try {
+                runCatching { activeCoordinator?.send(bytes) }
+            } finally {
+                bytes.fill(0)
+            }
         }
 
         private fun sendControl(message: kotlinx.serialization.json.JsonObject): Boolean {
             if (!connectionStatus.startsWith("Koneksi P2P aktif")) return false
             val bytes = message.toString().toByteArray(Charsets.UTF_8)
             return try {
-                activeCoordinator?.send(bytes) == true
+                runCatching { activeCoordinator?.send(bytes) == true }.getOrDefault(false)
             } finally {
                 bytes.fill(0)
             }
