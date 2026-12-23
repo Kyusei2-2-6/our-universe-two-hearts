@@ -187,6 +187,51 @@ Deno.serve(async request => {
       return json({ sessions: data || [] });
     }
 
+    if (action === 'list_pairs') {
+      const deviceId = String(body.device_id || '');
+      const { data: device, error: deviceError } = await admin.from('remote_device_enrollments')
+        .select('id,user_id,universe_id,state').eq('id', deviceId).eq('user_id', user.id).maybeSingle();
+      if (deviceError || !device || device.state !== 'pending') {
+        return json({ error: 'Perangkat tidak ditemukan atau sudah dicabut.' }, 403);
+      }
+
+      const [asDeviceA, asDeviceB] = await Promise.all([
+        admin.from('remote_device_pairs').select('id,universe_id,device_a_id,device_b_id,user_a_id,user_b_id,session_id,paired_at')
+          .eq('device_a_id', deviceId).eq('state', 'active'),
+        admin.from('remote_device_pairs').select('id,universe_id,device_a_id,device_b_id,user_a_id,user_b_id,session_id,paired_at')
+          .eq('device_b_id', deviceId).eq('state', 'active')
+      ]);
+      failIf(asDeviceA.error);
+      failIf(asDeviceB.error);
+      const candidates = [...(asDeviceA.data || []), ...(asDeviceB.data || [])];
+      if (!candidates.length) return json({ pairs: [] });
+
+      const peerIds = [...new Set(candidates.map((pair: any) =>
+        pair.device_a_id === deviceId ? pair.device_b_id : pair.device_a_id
+      ))];
+      const { data: peers, error: peersError } = await admin.from('remote_device_enrollments')
+        .select('id,user_id,device_name,state,key_fingerprint')
+        .in('id', peerIds).eq('state', 'pending');
+      failIf(peersError);
+      const peerById = new Map((peers || []).map((peer: any) => [peer.id, peer]));
+      const userIds = [...new Set(candidates.flatMap((pair: any) => [pair.user_a_id, pair.user_b_id]))];
+      const universeIds = [...new Set(candidates.map((pair: any) => pair.universe_id))];
+      const { data: memberships, error: membershipError } = await admin.from('universe_members')
+        .select('universe_id,user_id').in('universe_id', universeIds).in('user_id', userIds);
+      failIf(membershipError);
+      const membershipSet = new Set((memberships || []).map((row: any) => `${row.universe_id}:${row.user_id}`));
+
+      const pairs = candidates.flatMap((pair: any) => {
+        const peerId = pair.device_a_id === deviceId ? pair.device_b_id : pair.device_a_id;
+        const peer = peerById.get(peerId);
+        if (!peer || peer.user_id !== (pair.device_a_id === deviceId ? pair.user_b_id : pair.user_a_id)) return [];
+        if (!membershipSet.has(`${pair.universe_id}:${pair.user_a_id}`) ||
+            !membershipSet.has(`${pair.universe_id}:${pair.user_b_id}`)) return [];
+        return [{ ...pair, peer_device: peer }];
+      });
+      return json({ pairs });
+    }
+
     if (action === 'status' || action === 'publish_ephemeral' || action === 'prove') {
       const sessionId = String(body.session_id || '');
       if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return json({ error: 'Sesi pairing tidak valid.' }, 400);
