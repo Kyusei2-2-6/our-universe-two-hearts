@@ -583,9 +583,9 @@ private fun NativeRemoteScreenShareCard() {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        "Back" to NativeRemoteAgentService::sendRemoteBack,
-                        "Home" to NativeRemoteAgentService::sendRemoteHome,
-                        "Recent" to NativeRemoteAgentService::sendRemoteRecents
+                        "Back" to { NativeRemoteAgentService.sendRemoteBack() },
+                        "Home" to { NativeRemoteAgentService.sendRemoteHome() },
+                        "Recent" to { NativeRemoteAgentService.sendRemoteRecents() }
                     ).forEach { (label, action) ->
                         OutlinedButton(
                             onClick = {
