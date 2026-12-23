@@ -16,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -28,10 +30,15 @@ private data class LivingHomeRelationship(
     val connection_title: String? = null
 )
 
+@Serializable
+private data class LivingHomeMemberProfile(val id: String, val display_name: String = "")
+
 @Composable
 internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableIntStateOf(0) }
+    var myDisplayName by remember { mutableStateOf("Kamu") }
+    var partnerDisplayName by remember { mutableStateOf("Pasangan") }
     var days by remember { mutableStateOf<Long?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
@@ -44,6 +51,14 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
             val result = NativeUniverseRepository.getMyUniverse()
             universe = result?.first
             members = result?.second?.size ?: 0
+            val myId = (DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated)?.session?.user?.id
+            val visibleProfiles = if (result != null) {
+                DeyandaryBackend.client.from("profiles").select().decodeList<LivingHomeMemberProfile>()
+            } else emptyList()
+            val myMember = result?.second?.firstOrNull { it.user_id == myId }
+            val partnerMember = result?.second?.firstOrNull { it.user_id != myId }
+            myDisplayName = visibleProfiles.firstOrNull { it.id == myMember?.user_id }?.display_name?.takeIf { it.isNotBlank() } ?: "Kamu"
+            partnerDisplayName = visibleProfiles.firstOrNull { it.id == partnerMember?.user_id }?.display_name?.takeIf { it.isNotBlank() } ?: "Pasangan"
             val profile = result?.first?.let { space ->
                 DeyandaryBackend.client.from("couple_relationship_profiles").select {
                     filter { eq("universe_id", space.id) }
@@ -77,13 +92,13 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Rose, modifier = Modifier.size(22.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    LivingHomeMemberDot("1", Violet)
-                    LivingHomeMemberDot("2", Rose)
+                    LivingHomeMemberDot(myDisplayName.take(1).uppercase(), Violet)
+                    LivingHomeMemberDot(partnerDisplayName.take(1).uppercase(), Rose)
                     Column(Modifier.weight(1f)) {
                         Text(
                             when {
                                 loading -> "Memeriksa keanggotaan..."
-                                members >= 2 -> "Dua anggota dalam satu Universe"
+                                members >= 2 -> "$myDisplayName & $partnerDisplayName"
                                 members == 1 -> "Universe menunggu pasangan"
                                 else -> "Hubungkan akun ke Universe"
                             },
