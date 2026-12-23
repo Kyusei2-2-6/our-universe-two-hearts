@@ -87,7 +87,7 @@ class NativeRemoteAgentService : Service() {
             }
             ACTION_STOP_SCREEN -> {
                 stopScreenCaptureInternal()
-                updateNotification("Berbagi layar dihentikan")
+                updateNotification("Berbagi layar dihentikan", updateConnectionStatus = false)
                 return START_STICKY
             }
             ACTION_STOP -> {
@@ -250,11 +250,11 @@ class NativeRemoteAgentService : Service() {
 
     private fun startScreenCaptureInternal(resultCode: Int, data: Intent?) {
         if (resultCode != Activity.RESULT_OK || data == null) {
-            updateNotification("Izin berbagi layar tidak diberikan")
+            updateNotification("Izin berbagi layar tidak diberikan", updateConnectionStatus = false)
             return
         }
         if (coordinator == null || !connectionStatus.startsWith("Koneksi P2P aktif")) {
-            updateNotification("Sambungkan perangkat pasangan sebelum berbagi layar")
+            updateNotification("Sambungkan perangkat pasangan sebelum berbagi layar", updateConnectionStatus = false)
             return
         }
         stopScreenCaptureInternal()
@@ -285,7 +285,7 @@ class NativeRemoteAgentService : Service() {
                 try {
                     encodeAndSendScreenFrame(image)
                 } catch (error: Exception) {
-                    updateNotification("Berbagi layar terganggu: ${error.message ?: "frame gagal"}")
+                    updateNotification("Berbagi layar terganggu: ${error.message ?: "frame gagal"}", updateConnectionStatus = false)
                 } finally {
                     image.close()
                 }
@@ -306,15 +306,15 @@ class NativeRemoteAgentService : Service() {
                 override fun onStop() {
                     if (mediaProjection === projection) {
                         stopScreenCaptureInternal(stopProjection = false)
-                        updateNotification("Berbagi layar dihentikan")
+                        updateNotification("Berbagi layar dihentikan", updateConnectionStatus = false)
                     }
                 }
             }, handler)
             isScreenSharing = true
-            updateNotification("Membagikan layar secara terenkripsi")
+            updateNotification("Membagikan layar secara terenkripsi", updateConnectionStatus = false)
         } catch (error: Exception) {
             stopScreenCaptureInternal()
-            updateNotification(error.message ?: "Gagal memulai berbagi layar.")
+            updateNotification(error.message ?: "Gagal memulai berbagi layar.", updateConnectionStatus = false)
         }
     }
 
@@ -409,7 +409,7 @@ class NativeRemoteAgentService : Service() {
                 jpeg.fill(0)
             }
         }.onFailure {
-            updateNotification("Frame layar pasangan tidak valid")
+            updateNotification("Frame layar pasangan tidak valid", updateConnectionStatus = false)
         }
     }
 
@@ -427,8 +427,8 @@ class NativeRemoteAgentService : Service() {
         if (stopProjection) runCatching { projection?.stop() }
     }
 
-    private fun updateNotification(status: String) {
-        connectionStatus = status
+    private fun updateNotification(status: String, updateConnectionStatus: Boolean = true) {
+        if (updateConnectionStatus) connectionStatus = status
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification(status))
     }
