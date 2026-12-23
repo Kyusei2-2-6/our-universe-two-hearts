@@ -29,6 +29,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class NativeRemoteAgentService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
+    @Volatile private var fileTransfer: NativeRemoteFileTransferProtocol? = null
     @Volatile private var connectJob: Job? = null
 
     override fun onCreate() {
@@ -80,6 +81,9 @@ class NativeRemoteAgentService : Service() {
         connectJob?.cancel()
         connectJob = serviceScope.launch {
             try {
+                fileTransfer?.close()
+                fileTransfer = null
+                activeFileTransfer = null
                 coordinator?.close()
                 coordinator = null
                 val pair = NativeRemotePairingApi.listActivePairs(deviceId)
@@ -91,6 +95,24 @@ class NativeRemoteAgentService : Service() {
                     ?: error("Kunci sesi aman tidak tersedia. Ulangi pairing di kedua HP.")
                 saveConnection(deviceId, pairId)
                 updateNotification("Memverifikasi pairing dan menyiapkan WebRTC…")
+                var coordinatorRef: NativeRemoteConnectionCoordinator? = null
+                val transferBridge = NativeRemoteFileTransferProtocol(
+                    context = this@NativeRemoteAgentService,
+                    sendFrame = { frame -> coordinatorRef?.send(frame) == true },
+                    listener = object : NativeRemoteFileTransferProtocol.Listener {
+                        override fun onDirectory(path: String, entries: List<NativeRemoteFileAccess.Entry>) {
+                            fileTransferUiListener?.onDirectory(path, entries)
+                        }
+
+                        override fun onTransferStatus(transferId: String, status: String) {
+                            fileTransferUiListener?.onTransferStatus(transferId, status)
+                        }
+
+                        override fun onError(message: String) {
+                            fileTransferUiListener?.onError(message)
+                        }
+                    }
+                )
                 val next = NativeRemoteConnectionCoordinator(
                     context = this@NativeRemoteAgentService,
                     deviceId = deviceId,
@@ -116,14 +138,20 @@ class NativeRemoteAgentService : Service() {
                         }
 
                         override fun onMessage(plaintext: ByteArray) {
-                            updateNotification("Kanal aman aktif · data diterima")
+                            transferBridge.onMessage(plaintext)
                         }
 
                         override fun onFailure(message: String) {
+                            transferBridge.close()
+                            if (fileTransfer === transferBridge) fileTransfer = null
+                            if (activeFileTransfer === transferBridge) activeFileTransfer = null
                             updateNotification("Remote Access gagal: ${message.take(100)}")
                         }
                     }
                 )
+                coordinatorRef = next
+                fileTransfer = transferBridge
+                activeFileTransfer = transferBridge
                 coordinator = next
                 updateNotification("Menghubungkan ke perangkat pasangan…")
                 next.start()
@@ -153,6 +181,9 @@ class NativeRemoteAgentService : Service() {
     private fun disconnectInternal(clearSavedPair: Boolean) {
         connectJob?.cancel()
         connectJob = null
+        fileTransfer?.close()
+        fileTransfer = null
+        activeFileTransfer = null
         coordinator?.close()
         coordinator = null
         if (clearSavedPair) {
@@ -223,6 +254,22 @@ class NativeRemoteAgentService : Service() {
         @Volatile
         var connectionStatus: String = "Agent nonaktif"
             private set
+
+        @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
+        @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
+
+        fun setFileTransferListener(listener: NativeRemoteFileTransferProtocol.Listener?) {
+            fileTransferUiListener = listener
+        }
+
+        fun requestRemoteDirectory(path: String = ""): String? =
+            activeFileTransfer?.requestDirectory(path)
+
+        fun downloadRemoteFile(path: String): String? =
+            activeFileTransfer?.downloadRemoteFile(path)
+
+        fun uploadLocalFile(path: String, remoteDestinationPath: String): String? =
+            activeFileTransfer?.uploadLocalFile(path, remoteDestinationPath)
 
         fun start(context: Context) {
             val intent = Intent(context, NativeRemoteAgentService::class.java).setAction(ACTION_START)
