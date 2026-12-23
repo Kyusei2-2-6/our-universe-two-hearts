@@ -307,8 +307,19 @@ internal fun NativeRemotePairingCard() {
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
                         ) { Text(if (busyId == pairId) "..." else "Sambungkan", fontSize = 10.sp) }
                     }
+                    val peerDeviceId = peerInfo?.get("id")?.jsonPrimitive?.content
+                    val peerDevice = devices.firstOrNull { it.id == peerDeviceId }
+                    OutlinedButton(
+                        onClick = { peerDevice?.let { startPair(it) } },
+                        enabled = busyId == null && peerDevice != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Buat kunci baru & pair ulang", color = Violet, fontSize = 10.sp) }
+                    Text(
+                        "Gunakan ini jika koneksi gagal atau jaringan berganti. HP pasangan harus menerima permintaan baru; kunci sesi baru dibuat agar nonce enkripsi tidak dipakai ulang.",
+                        color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                    )
                     if (!canConnect) {
-                        Text("Kunci sesi sementara tidak tersimpan di memori. Untuk tahap ini, ulangi pairing pada kedua HP sebelum membuat koneksi.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                        Text("Kunci sesi sementara tidak tersedia. Ulangi pairing pada kedua HP sebelum membuat koneksi.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                     }
                 }
             }
