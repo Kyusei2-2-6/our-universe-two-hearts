@@ -203,7 +203,6 @@ class NativeRemoteAgentService : Service() {
                     }
                 )
                 coordinatorRef = next
-                activeCoordinator = next
                 fileTransfer = transferBridge
                 activeFileTransfer = transferBridge
                 coordinator = next
@@ -241,7 +240,6 @@ class NativeRemoteAgentService : Service() {
         activeFileTransfer = null
         coordinator?.close()
         coordinator = null
-        activeCoordinator = null
         if (clearSavedPair) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DEVICE_ID)
@@ -336,6 +334,8 @@ class NativeRemoteAgentService : Service() {
                     val output = ByteArrayOutputStream()
                     scaled.compress(Bitmap.CompressFormat.JPEG, SCREEN_JPEG_QUALITY, output)
                     var jpeg = output.toByteArray()
+                    var frameWidth = scaled.width
+                    var frameHeight = scaled.height
                     if (jpeg.size > MAX_SCREEN_FRAME_BYTES) {
                         val smallerWidth = (scaled.width * 0.72f).toInt().coerceAtLeast(1)
                         val smallerHeight = (scaled.height * 0.72f).toInt().coerceAtLeast(1)
@@ -345,19 +345,21 @@ class NativeRemoteAgentService : Service() {
                             smaller.compress(Bitmap.CompressFormat.JPEG, 35, retry)
                             jpeg.fill(0)
                             jpeg = retry.toByteArray()
+                            frameWidth = smaller.width
+                            frameHeight = smaller.height
                         } finally {
-                            smaller.recycle()
+                            if (smaller !== scaled) smaller.recycle()
                         }
                     }
                     if (jpeg.size <= MAX_SCREEN_FRAME_BYTES) {
-                        sendScreenFrame(scaled.width, scaled.height, jpeg)
+                        sendScreenFrame(frameWidth, frameHeight, jpeg)
                     }
                     jpeg.fill(0)
                 } finally {
                     if (scaled !== cropped) scaled.recycle()
                 }
             } finally {
-                cropped.recycle()
+                if (cropped !== padded) cropped.recycle()
             }
         } finally {
             padded.recycle()
@@ -394,10 +396,16 @@ class NativeRemoteAgentService : Service() {
             val height = message["height"]?.jsonPrimitive?.content?.toIntOrNull()
                 ?: error("Tinggi frame tidak valid.")
             val jpeg = Base64.decode(message["jpeg"]?.jsonPrimitive?.content ?: error("Frame kosong."), Base64.NO_WRAP)
-            if (jpeg.size <= MAX_SCREEN_FRAME_BYTES) {
-                screenFrameUiListener?.onFrame(width, height, jpeg)
+            try {
+                require(width in 1..MAX_SCREEN_WIDTH && height in 1..MAX_SCREEN_HEIGHT) {
+                    "Dimensi frame layar tidak valid."
+                }
+                if (jpeg.size <= MAX_SCREEN_FRAME_BYTES) {
+                    screenFrameUiListener?.onFrame(width, height, jpeg)
+                }
+            } finally {
+                jpeg.fill(0)
             }
-            jpeg.fill(0)
         }.onFailure {
             updateNotification("Frame layar pasangan tidak valid")
         }
@@ -476,6 +484,7 @@ class NativeRemoteAgentService : Service() {
         private const val KEY_PAIR_ID = "active_pair_id"
         private const val SCREEN_FRAME_INTERVAL_MS = 250L
         private const val MAX_SCREEN_WIDTH = 720
+        private const val MAX_SCREEN_HEIGHT = 1600
         private const val SCREEN_JPEG_QUALITY = 45
         private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
 
@@ -493,7 +502,6 @@ class NativeRemoteAgentService : Service() {
 
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
-        @Volatile private var activeCoordinator: NativeRemoteConnectionCoordinator? = null
         @Volatile private var screenFrameUiListener: ScreenFrameListener? = null
 
         interface ScreenFrameListener {
