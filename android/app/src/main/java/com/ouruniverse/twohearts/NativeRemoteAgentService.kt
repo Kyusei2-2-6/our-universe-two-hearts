@@ -201,7 +201,7 @@ class NativeRemoteAgentService : Service() {
                         override fun onFailure(message: String) {
                             stopScreenCaptureInternal()
                             transferBridge.close()
-                            if (activeCoordinator === next) activeCoordinator = null
+                            if (activeCoordinator === coordinatorRef) activeCoordinator = null
                             if (fileTransfer === transferBridge) fileTransfer = null
                             if (activeFileTransfer === transferBridge) activeFileTransfer = null
                             updateNotification("Remote Access gagal: ${message.take(100)}")
