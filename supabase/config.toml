@@ -2,3 +2,6 @@ project_id = "vqonhdalfdcutojzntdw"
 
 [functions.send-romantic-push]
 verify_jwt = true
+
+[functions.native-device-pairing]
+verify_jwt = true
