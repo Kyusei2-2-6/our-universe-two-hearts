@@ -120,6 +120,8 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
             }
         }
 
+        NativeRemoteDeviceRegistryCard()
+
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
             "Pairing aman antara dua HP dan akun Melly",
