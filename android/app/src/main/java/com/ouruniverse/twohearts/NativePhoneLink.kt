@@ -53,6 +53,13 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            running = NativeRemoteAgentService.isRunning
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
     BackHandler { onBack() }
 
     Column(
