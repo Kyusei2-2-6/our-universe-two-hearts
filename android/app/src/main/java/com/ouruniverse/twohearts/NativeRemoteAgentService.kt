@@ -295,6 +295,16 @@ class NativeRemoteAgentService : Service() {
                 }
             }, handler)
 
+            // Android 14+ requires the callback to be registered before creating the virtual display.
+            projection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    if (mediaProjection === projection) {
+                        stopScreenCaptureInternal(stopProjection = false)
+                        updateNotification("Berbagi layar dihentikan", updateConnectionStatus = false)
+                    }
+                }
+            }, handler)
+
             virtualDisplay = projection.createVirtualDisplay(
                 "Deyandary Remote Screen",
                 width,
@@ -305,15 +315,6 @@ class NativeRemoteAgentService : Service() {
                 null,
                 handler
             ) ?: error("VirtualDisplay tidak dapat dibuat.")
-
-            projection.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    if (mediaProjection === projection) {
-                        stopScreenCaptureInternal(stopProjection = false)
-                        updateNotification("Berbagi layar dihentikan", updateConnectionStatus = false)
-                    }
-                }
-            }, handler)
             isScreenSharing = true
             updateNotification("Membagikan layar secara terenkripsi", updateConnectionStatus = false)
         } catch (error: Exception) {
