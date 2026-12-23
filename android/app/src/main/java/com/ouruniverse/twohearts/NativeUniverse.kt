@@ -63,7 +63,7 @@ internal object NativeUniverseRepository {
 }
 
 @Composable
-internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit, onPlanets: () -> Unit) {
+internal fun NativeUniverseScreen(onGame: (Game) -> Unit, onCalendar: () -> Unit, onCollection: (String) -> Unit, onCreateType: (String) -> Unit, onMusic: () -> Unit, onDailyQuestion: () -> Unit, onSecretRoom: () -> Unit, onCoupleConnect: () -> Unit, onOurBond: () -> Unit, onHeartbeat: () -> Unit, onPhoneLink: () -> Unit, onLocation: () -> Unit, onTimeline: () -> Unit, onTimeCapsules: () -> Unit, onSkyTonight: () -> Unit, onPlanets: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
     var members by remember { mutableStateOf<List<NativeUniverseMember>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -201,7 +201,8 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
         Room("Komunikasi", "Tetap dekat lewat pesan, pertanyaan, dan ruang privat.", listOf(
             Feature("Daily Question", "❔", "Pertanyaan harian"),
             Feature("Secret Room", "🔐", "Ruang rahasia berdua"),
-            Feature("Couple Connect", "💞", "Sinyal dan pesan singkat")
+            Feature("Couple Connect", "💞", "Sinyal dan pesan singkat"),
+            Feature("Heartbeat", "💗", "Suasana hati dan detak berdua", true)
         )),
         Room("Arcade", "Main bersama, bergantian, dan uji keberuntungan.", listOf(
             Feature("Turn Base", "🌌", "Strategi kartu berdua", true, "turnbase"),
@@ -242,6 +243,7 @@ private fun UniverseFeatureCatalog(onGame: (Game) -> Unit, onCalendar: () -> Uni
             feature.title == "Secret Room" -> onSecretRoom()
             feature.title == "Couple Connect" -> onCoupleConnect()
             feature.title == "Our Bond" -> onOurBond()
+            feature.title == "Heartbeat" -> onHeartbeat()
             feature.title == "Phone Link" -> onPhoneLink()
             feature.title == "Location" -> onLocation()
             else -> selected = feature
