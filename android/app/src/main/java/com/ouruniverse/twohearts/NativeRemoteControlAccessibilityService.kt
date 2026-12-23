@@ -72,13 +72,13 @@ class NativeRemoteControlAccessibilityService : AccessibilityService() {
         }
 
         fun back(): Boolean =
-            activeService?.performGlobalAction(GLOBAL_ACTION_BACK) == true
+            activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) == true
 
         fun home(): Boolean =
-            activeService?.performGlobalAction(GLOBAL_ACTION_HOME) == true
+            activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) == true
 
         fun recents(): Boolean =
-            activeService?.performGlobalAction(GLOBAL_ACTION_RECENTS) == true
+            activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS) == true
 
         fun setFocusedText(text: String): Boolean {
             val service = activeService ?: return false
