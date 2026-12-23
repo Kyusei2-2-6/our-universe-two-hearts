@@ -1,6 +1,7 @@
 package com.ouruniverse.twohearts
 
 import android.util.Base64
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
