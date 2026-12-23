@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -71,6 +72,19 @@ class NativeRemoteAgentService : Service() {
         super.onCreate()
         isRunning = true
         createNotificationChannel()
+        // Keep owner-approved control consent synchronized even while the UI is
+        // backgrounded. If Android disables Accessibility or screen sharing ends,
+        // revoke the session permission and notify the peer immediately.
+        serviceScope.launch {
+            while (true) {
+                delay(CONSENT_MONITOR_INTERVAL_MS)
+                if (remoteControlAllowed &&
+                    (!isScreenSharing || !NativeRemoteControlAccessibilityService.isAvailable())
+                ) {
+                    setRemoteControlAllowed(false)
+                }
+            }
+        }
     }
 
     private fun startForegroundAgent(status: String) {
@@ -574,6 +588,7 @@ class NativeRemoteAgentService : Service() {
         private const val SCREEN_JPEG_QUALITY = 45
         private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
         private const val CONTROL_ACTION_INTERVAL_MS = 40L
+        private const val CONSENT_MONITOR_INTERVAL_MS = 1_000L
 
         @Volatile
         var isRunning: Boolean = false
