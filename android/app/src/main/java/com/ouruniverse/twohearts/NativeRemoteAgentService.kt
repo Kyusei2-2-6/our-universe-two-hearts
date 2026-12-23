@@ -21,6 +21,8 @@ import java.io.ByteArrayOutputStream
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentCallbacks
+import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -67,11 +69,24 @@ class NativeRemoteAgentService : Service() {
     @Volatile private var lastScreenFrameAt = 0L
     @Volatile private var screenFrameSequence = 0L
     @Volatile private var lastControlActionAt = 0L
+    @Volatile private var captureWidth = 0
+    @Volatile private var captureHeight = 0
+    @Volatile private var captureDensity = 0
+
+    private val captureConfigurationCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            val handler = captureThread?.let { Handler(it.looper) } ?: return
+            handler.post { resizeScreenCaptureForCurrentConfiguration() }
+        }
+
+        override fun onLowMemory() = Unit
+    }
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
         createNotificationChannel()
+        registerComponentCallbacks(captureConfigurationCallbacks)
         // Keep owner-approved control consent synchronized even while the UI is
         // backgrounded. If Android disables Accessibility or screen sharing ends,
         // revoke the session permission and notify the peer immediately.
@@ -308,32 +323,18 @@ class NativeRemoteAgentService : Service() {
                 ?: error("MediaProjection tidak dapat dimulai.")
             mediaProjection = projection
 
+            val thread = HandlerThread("DeyandaryScreenCapture").apply { start() }
+            captureThread = thread
+            val handler = Handler(thread.looper)
             val metrics = resources.displayMetrics
             val width = metrics.widthPixels.coerceAtLeast(1)
             val height = metrics.heightPixels.coerceAtLeast(1)
             val density = metrics.densityDpi
-            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            val reader = createScreenImageReader(width, height, handler)
             imageReader = reader
-            val thread = HandlerThread("DeyandaryScreenCapture").apply { start() }
-            captureThread = thread
-            val handler = Handler(thread.looper)
-
-            reader.setOnImageAvailableListener({ source ->
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastScreenFrameAt < SCREEN_FRAME_INTERVAL_MS) {
-                    source.acquireLatestImage()?.close()
-                    return@setOnImageAvailableListener
-                }
-                lastScreenFrameAt = now
-                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    encodeAndSendScreenFrame(image)
-                } catch (error: Exception) {
-                    updateNotification("Berbagi layar terganggu: ${error.message ?: "frame gagal"}", updateConnectionStatus = false)
-                } finally {
-                    image.close()
-                }
-            }, handler)
+            captureWidth = width
+            captureHeight = height
+            captureDensity = density
 
             // Android 14+ requires the callback to be registered before creating the virtual display.
             projection.registerCallback(object : MediaProjection.Callback() {
@@ -363,6 +364,61 @@ class NativeRemoteAgentService : Service() {
         }
     }
 
+    private fun createScreenImageReader(width: Int, height: Int, handler: Handler): ImageReader {
+        return ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastScreenFrameAt < SCREEN_FRAME_INTERVAL_MS) {
+                    source.acquireLatestImage()?.close()
+                    return@setOnImageAvailableListener
+                }
+                lastScreenFrameAt = now
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    encodeAndSendScreenFrame(image)
+                } catch (error: Exception) {
+                    updateNotification("Berbagi layar terganggu: ${error.message ?: "frame gagal"}", updateConnectionStatus = false)
+                } finally {
+                    image.close()
+                }
+            }, handler)
+        }
+    }
+
+    /** Resize the existing projection surface after rotation; do not create a second projection. */
+    private fun resizeScreenCaptureForCurrentConfiguration() {
+        val display = virtualDisplay ?: return
+        val handlerThread = captureThread ?: return
+        if (!isScreenSharing || !handlerThread.isAlive) return
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels.coerceAtLeast(1)
+        val height = metrics.heightPixels.coerceAtLeast(1)
+        val density = metrics.densityDpi
+        if (width == captureWidth && height == captureHeight && density == captureDensity) return
+
+        val handler = Handler(handlerThread.looper)
+        val nextReader = runCatching { createScreenImageReader(width, height, handler) }
+            .getOrElse {
+                updateNotification("Gagal menyesuaikan ukuran berbagi layar", updateConnectionStatus = false)
+                return
+            }
+        val previousReader = imageReader
+        try {
+            display.resize(width, height, density)
+            display.setSurface(nextReader.surface)
+            imageReader = nextReader
+            captureWidth = width
+            captureHeight = height
+            captureDensity = density
+            previousReader?.setOnImageAvailableListener(null, null)
+            previousReader?.close()
+        } catch (error: Exception) {
+            nextReader.setOnImageAvailableListener(null, null)
+            nextReader.close()
+            updateNotification("Gagal menyesuaikan ukuran berbagi layar: ${error.message ?: "perubahan orientasi"}", updateConnectionStatus = false)
+        }
+    }
+
     private fun encodeAndSendScreenFrame(image: Image) {
         val plane = image.planes.firstOrNull() ?: return
         val pixelStride = plane.pixelStride
@@ -373,7 +429,7 @@ class NativeRemoteAgentService : Service() {
             padded.copyPixelsFromBuffer(plane.buffer)
             val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             try {
-                val scale = minOf(1f, MAX_SCREEN_WIDTH.toFloat() / image.width.toFloat())
+                val scale = minOf(\n                    1f,\n                    MAX_SCREEN_WIDTH.toFloat() / image.width.toFloat(),\n                    MAX_SCREEN_HEIGHT.toFloat() / image.height.toFloat()\n                )
                 val targetWidth = (image.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (image.height * scale).toInt().coerceAtLeast(1)
                 val scaled = Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
@@ -520,6 +576,9 @@ class NativeRemoteAgentService : Service() {
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+        captureWidth = 0
+        captureHeight = 0
+        captureDensity = 0
         captureThread?.quitSafely()
         captureThread = null
         if (stopProjection) runCatching { projection?.stop() }
@@ -534,6 +593,7 @@ class NativeRemoteAgentService : Service() {
     override fun onDestroy() {
         stopScreenCaptureInternal()
         disconnectInternal(clearSavedPair = false)
+        unregisterComponentCallbacks(captureConfigurationCallbacks)
         serviceScope.cancel()
         isRunning = false
         connectionStatus = "Agent nonaktif"
