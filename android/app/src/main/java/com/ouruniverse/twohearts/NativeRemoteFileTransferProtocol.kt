@@ -95,7 +95,7 @@ internal class NativeRemoteFileTransferProtocol(
                 }
                 require(!metadata.isDirectory) { "Pilih file, bukan folder." }
                 require(metadata.sizeBytes in 0..MAX_TRANSFER_BYTES) { "Ukuran file melebihi batas 100 MiB." }
-                sendJson(buildJsonObject {
+                sendJsonWithBackpressure(buildJsonObject {
                     put("type", "fs.upload.begin")
                     put("transfer_id", transferId)
                     put("path", remoteDestinationPath)
@@ -109,7 +109,7 @@ internal class NativeRemoteFileTransferProtocol(
                         sendChunks(transferId, input, metadata.sizeBytes)
                     }
                 }
-                sendJson(buildJsonObject {
+                sendJsonWithBackpressure(buildJsonObject {
                     put("type", "fs.transfer.end")
                     put("transfer_id", transferId)
                 })
@@ -134,8 +134,10 @@ internal class NativeRemoteFileTransferProtocol(
     }
 
     private suspend fun processMessage(frame: ByteArray) {
+        var transferId = ""
         try {
             val message = json.parseToJsonElement(frame.decodeToString()).jsonObject
+            transferId = message["transfer_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
             when (message["type"]?.jsonPrimitive?.contentOrNull) {
                 "fs.list.request" -> handleListRequest(message)
                 "fs.list.result" -> handleListResult(message)
@@ -159,7 +161,9 @@ internal class NativeRemoteFileTransferProtocol(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            listener.onError(error.message ?: "Pesan file remote tidak dapat diproses.")
+            val reason = error.message ?: "Pesan file remote tidak dapat diproses."
+            if (transferId.isNotBlank()) sendError(transferId, reason)
+            listener.onError(reason)
         } finally {
             frame.fill(0)
         }
@@ -212,7 +216,7 @@ internal class NativeRemoteFileTransferProtocol(
         require(!metadata.isDirectory) { "Lokasi yang diminta adalah folder." }
         require(metadata.sizeBytes in 0..MAX_TRANSFER_BYTES) { "File melebihi batas 100 MiB." }
 
-        sendJson(buildJsonObject {
+        sendJsonWithBackpressure(buildJsonObject {
             put("type", "fs.download.begin")
             put("transfer_id", transferId)
             put("name", metadata.name)
@@ -225,7 +229,7 @@ internal class NativeRemoteFileTransferProtocol(
                 sendChunks(transferId, input, metadata.sizeBytes)
             }
         }
-        sendJson(buildJsonObject {
+        sendJsonWithBackpressure(buildJsonObject {
             put("type", "fs.transfer.end")
             put("transfer_id", transferId)
         })
@@ -253,7 +257,10 @@ internal class NativeRemoteFileTransferProtocol(
             NativeRemoteFileAccess.createFile(appContext, destination, mimeType)
         }
         val output = appContext.contentResolver.openOutputStream(uri, "wt")
-            ?: error("File tujuan download tidak dapat dibuka.")
+            ?: run {
+                NativeRemoteFileAccess.delete(appContext, destination)
+                error("File tujuan download tidak dapat dibuka.")
+            }
         check(incoming.putIfAbsent(transferId, IncomingTransfer(output, destination, size)) == null) {
             output.close()
             "ID transfer duplikat."
@@ -272,7 +279,10 @@ internal class NativeRemoteFileTransferProtocol(
             NativeRemoteFileAccess.createFile(appContext, path, mimeType)
         }
         val output = appContext.contentResolver.openOutputStream(uri, "wt")
-            ?: error("File tujuan tidak dapat dibuka.")
+            ?: run {
+                NativeRemoteFileAccess.delete(appContext, path)
+                error("File tujuan tidak dapat dibuka.")
+            }
         val transfer = IncomingTransfer(output, path, size)
         check(incoming.putIfAbsent(transferId, transfer) == null) {
             output.close()
@@ -312,7 +322,7 @@ internal class NativeRemoteFileTransferProtocol(
             transfer.output.flush()
             transfer.output.close()
             listener.onTransferStatus(transferId, "File diterima: ${transfer.path}")
-            sendJson(buildJsonObject {
+            sendJsonWithBackpressure(buildJsonObject {
                 put("type", "fs.transfer.complete")
                 put("transfer_id", transferId)
             })
@@ -392,7 +402,10 @@ internal class NativeRemoteFileTransferProtocol(
     override fun close() {
         if (closed) return
         closed = true
-        incoming.values.forEach { runCatching { it.output.close() } }
+        incoming.values.forEach {
+            runCatching { it.output.close() }
+            runCatching { NativeRemoteFileAccess.delete(appContext, it.path) }
+        }
         incoming.clear()
         messageQueue.close()
         scope.cancel()
