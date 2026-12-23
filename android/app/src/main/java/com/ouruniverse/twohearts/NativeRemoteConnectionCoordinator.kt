@@ -88,13 +88,17 @@ internal class NativeRemoteConnectionCoordinator(
     }
 
     /** Encrypts application payloads before they enter the WebRTC DataChannel. */
+    @Synchronized
     fun send(plaintext: ByteArray): Boolean {
         check(!closed.get()) { "Koneksi sudah ditutup." }
         require(plaintext.isNotEmpty() && plaintext.size <= MAX_PLAINTEXT_BYTES) {
             "Pesan harus berukuran 1 byte sampai 1 MiB."
         }
-        val encrypted = secureChannel?.seal(plaintext) ?: return false
-        return peer?.send(encrypted) == true
+        val channel = secureChannel ?: return false
+        val encrypted = channel.seal(plaintext)
+        val accepted = peer?.send(encrypted) == true
+        if (!accepted) channel.rollbackLastSeal()
+        return accepted
     }
 
     private suspend fun prepareAuthenticatedTransport() {
