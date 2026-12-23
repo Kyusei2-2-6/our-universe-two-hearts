@@ -304,8 +304,10 @@ class NativeRemoteAgentService : Service() {
 
             projection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
-                    stopScreenCaptureInternal(stopProjection = false)
-                    updateNotification("Berbagi layar dihentikan")
+                    if (mediaProjection === projection) {
+                        stopScreenCaptureInternal(stopProjection = false)
+                        updateNotification("Berbagi layar dihentikan")
+                    }
                 }
             }, handler)
             isScreenSharing = true
