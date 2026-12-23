@@ -149,6 +149,9 @@ Deno.serve(async request => {
       const { data: target, error: targetError } = await admin.from('remote_device_enrollments')
         .select('id,universe_id,user_id,state').eq('id', targetDeviceId).eq('universe_id', initiator.universe_id).maybeSingle();
       if (targetError || !target || target.state !== 'pending' || target.user_id === user.id) return json({ error: 'Perangkat pasangan tidak tersedia untuk pairing.' }, 404);
+      const { data: targetMembership } = await admin.from('universe_members').select('user_id')
+        .eq('universe_id', initiator.universe_id).eq('user_id', target.user_id).maybeSingle();
+      if (!targetMembership) return json({ error: 'Akun pemilik perangkat pasangan bukan anggota Universe ini.' }, 403);
       const { data: membership } = await admin.from('universe_members').select('user_id')
         .eq('universe_id', initiator.universe_id).eq('user_id', user.id).maybeSingle();
       if (!membership) return json({ error: 'Akses Universe ditolak.' }, 403);
@@ -187,6 +190,9 @@ Deno.serve(async request => {
       if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return json({ error: 'Sesi pairing tidak valid.' }, 400);
       const { data: session, error } = await admin.from('remote_device_pairing_sessions').select('*').eq('id', sessionId).maybeSingle();
       if (error || !session || ![session.initiator_user_id, session.target_user_id].includes(user.id)) return json({ error: 'Sesi pairing tidak ditemukan.' }, 404);
+      const { data: currentMembership } = await admin.from('universe_members').select('user_id')
+        .eq('universe_id', session.universe_id).eq('user_id', user.id).maybeSingle();
+      if (!currentMembership) return json({ error: 'Akun ini bukan lagi anggota Universe sesi pairing.' }, 403);
       if (expired(session) && !['paired', 'revoked', 'expired'].includes(session.state)) {
         await admin.from('remote_device_pairing_sessions').update({ state: 'expired' }).eq('id', session.id);
         return json({ error: 'Sesi pairing kedaluwarsa. Buat sesi baru.' }, 410);
