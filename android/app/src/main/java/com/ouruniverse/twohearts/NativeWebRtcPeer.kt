@@ -112,6 +112,7 @@ internal class NativeWebRtcPeer(
         }
         val channel = dataChannel ?: return false
         if (channel.state() != DataChannel.State.OPEN) return false
+        if (channel.bufferedAmount() + frame.size > MAX_BUFFERED_BYTES) return false
         val buffer = ByteBuffer.allocateDirect(frame.size)
         buffer.put(frame)
         buffer.flip()
@@ -198,6 +199,7 @@ internal class NativeWebRtcPeer(
     companion object {
         private const val CHANNEL_LABEL = "deyandary-secure-v1"
         private const val MAX_FRAME_BYTES = 1024 * 1024 + 64
+        private const val MAX_BUFFERED_BYTES = 4L * 1024L * 1024L
 
         private val factoryLock = Any()
         @Volatile private var sharedFactory: PeerConnectionFactory? = null
