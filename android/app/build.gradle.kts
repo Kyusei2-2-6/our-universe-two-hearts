@@ -72,6 +72,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
 
+    // Native peer-to-peer transport (audio/video/data channels, ICE, TURN)
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
+
     // Supabase Auth, database, private storage, and realtime updates
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.1"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
