@@ -392,7 +392,7 @@ class NativeRemoteAgentService : Service() {
             put("jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         }.toString().toByteArray(Charsets.UTF_8)
         try {
-            coordinator?.send(payload)
+            runCatching { coordinator?.send(payload) }
         } finally {
             payload.fill(0)
         }
@@ -597,7 +597,7 @@ class NativeRemoteAgentService : Service() {
                 put("allowed", allowed)
             }.toString().toByteArray(Charsets.UTF_8)
             try {
-                activeCoordinator?.send(bytes)
+                runCatching { activeCoordinator?.send(bytes) }
             } finally {
                 bytes.fill(0)
             }
@@ -607,7 +607,7 @@ class NativeRemoteAgentService : Service() {
             if (!connectionStatus.startsWith("Koneksi P2P aktif")) return false
             val bytes = message.toString().toByteArray(Charsets.UTF_8)
             return try {
-                activeCoordinator?.send(bytes) == true
+                runCatching { activeCoordinator?.send(bytes) == true }.getOrDefault(false)
             } finally {
                 bytes.fill(0)
             }
