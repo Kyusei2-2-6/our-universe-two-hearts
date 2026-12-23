@@ -107,13 +107,16 @@ internal class NativeRemoteConnectionCoordinator(
         check(session["state"]?.jsonPrimitive?.contentOrNull == "paired") {
             "Verifikasi dua perangkat belum selesai."
         }
-        check(session["initiator_device_id"]?.jsonPrimitive?.contentOrNull in setOf(deviceA, deviceB) &&
-            session["target_device_id"]?.jsonPrimitive?.contentOrNull in setOf(deviceA, deviceB)) {
+        val sessionInitiator = session["initiator_device_id"]?.jsonPrimitive?.contentOrNull
+            ?: error("Perangkat pemulai sesi tidak tersedia.")
+        val sessionTarget = session["target_device_id"]?.jsonPrimitive?.contentOrNull
+            ?: error("Perangkat tujuan sesi tidak tersedia.")
+        check((sessionInitiator == deviceA || sessionInitiator == deviceB) &&
+            (sessionTarget == deviceA || sessionTarget == deviceB) && sessionInitiator != sessionTarget) {
             "Identitas sesi tidak cocok dengan pairing aktif."
         }
 
-        val isPairingInitiator =
-            session["initiator_device_id"]?.jsonPrimitive?.contentOrNull == deviceId
+        val isPairingInitiator = sessionInitiator == deviceId
         val peerEphemeralField = if (isPairingInitiator) {
             "target_ephemeral_key"
         } else {
