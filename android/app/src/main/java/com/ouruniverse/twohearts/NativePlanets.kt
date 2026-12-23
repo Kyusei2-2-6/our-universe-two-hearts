@@ -113,6 +113,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var selected by remember { mutableStateOf<NativePlanet?>(null) }
     var posts by remember { mutableStateOf<List<NativePlanetEntry>>(emptyList()) }
     var stories by remember { mutableStateOf<List<NativePlanetStory>>(emptyList()) }
+    var planetAttachments by remember { mutableStateOf<List<NativeFeedAttachment>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -125,7 +126,6 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var postType by remember { mutableStateOf("memory") }
     var asStory by remember { mutableStateOf(false) }
     var postPhotoUri by remember { mutableStateOf<Uri?>(null) }
-    var photoBusy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> postPhotoUri = uri }
     var planetQuery by remember { mutableStateOf("") }
@@ -143,7 +143,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 planets = NativePlanetsRepository.planets(uid)
                 selected?.let { current ->
                     selected = planets.firstOrNull { it.id == current.id }
-                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(current.id) }
+                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(current.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                 }
             } catch (e: Exception) { error = e.message ?: "Planet belum dapat dimuat." }
             finally { loading = false }
@@ -184,7 +184,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         selected = planet
                         scope.launch {
                             loading = true
-                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(planet.id) }
+                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(planet.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                             catch (e: Exception) { error = e.message }
                             finally { loading = false }
                         }
@@ -233,6 +233,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                             Text(entry.type.uppercase(), color = Aqua, fontSize = 9.sp, letterSpacing = 1.2.sp)
                             Text(entry.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             entry.body?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, lineHeight = 18.sp) }
+                            planetAttachments.filter { it.entry_id == entry.id && it.kind == "image" }.forEach { attachment -> NativeAttachmentImage(attachment.file_path) }
                         }
                     }
                 }
@@ -275,14 +276,19 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 val uid = universeId ?: NativeUniverseRepository.currentUniverseId()
                 val author = userId ?: error("Sesi akun tidak ditemukan.")
                 val entryId = NativePlanetsRepository.createPost(uid, author, planet.id, postTitle, postBody, postType, asStory)
+                var photoWarning: String? = null
                 postPhotoUri?.let { uri ->
-                    photoBusy = true
-                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Foto tidak dapat dibaca.")
-                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "planet-photo"
-                    NativeAttachmentsRepository.uploadImage(uid, entryId, author, name, mime, bytes)
+                    try {
+                        val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Foto tidak dapat dibaca.")
+                        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                        val name = uri.lastPathSegment?.substringAfterLast('/') ?: "planet-photo"
+                        NativeAttachmentsRepository.uploadImage(uid, entryId, author, name, mime, bytes)
+                    } catch (uploadError: Exception) {
+                        photoWarning = "Postingan tersimpan, tetapi foto gagal diunggah: " + (uploadError.message ?: "coba lagi nanti")
+                    }
                 }
                 showPostForm = false; postTitle = ""; postBody = ""; asStory = false; postPhotoUri = null; refresh()
+                if (photoWarning != null) error = photoWarning
             } catch (e: Exception) { error = e.message } finally { busy = false } }
         }) { Text(if (busy) "Menyimpan…" else "Bagikan") } },
         dismissButton = { TextButton(onClick = { showPostForm = false }) { Text("Batal") } }
