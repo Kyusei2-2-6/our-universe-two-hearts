@@ -36,6 +36,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
 
 /**
  * User-started foreground agent that can keep a verified native P2P session alive
@@ -309,6 +310,7 @@ class NativeRemoteAgentService : Service() {
                     updateNotification("Berbagi layar dihentikan")
                 }
             }, handler)
+            isScreenSharing = true
             updateNotification("Membagikan layar secara terenkripsi")
         } catch (error: Exception) {
             stopScreenCaptureInternal()
@@ -402,6 +404,7 @@ class NativeRemoteAgentService : Service() {
     }
 
     private fun stopScreenCaptureInternal(stopProjection: Boolean = true) {
+        isScreenSharing = false
         val projection = mediaProjection
         mediaProjection = null
         virtualDisplay?.release()
@@ -482,6 +485,10 @@ class NativeRemoteAgentService : Service() {
 
         @Volatile
         var connectionStatus: String = "Agent nonaktif"
+            private set
+
+        @Volatile
+        var isScreenSharing: Boolean = false
             private set
 
         @Volatile private var activeFileTransfer: NativeRemoteFileTransferProtocol? = null
