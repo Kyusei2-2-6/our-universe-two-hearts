@@ -17,6 +17,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
+ * Native-only pairing transport; never embeds a server secret.
  * Authenticated native client for the server-verified device-pairing Edge Function.
  * All requests use the current Supabase access token and the public app key.
  * No service-role credential is present in the Android application.
