@@ -15,7 +15,11 @@ import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
-import kotlinx.coroutines.delay
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -71,7 +75,30 @@ internal fun NativeHeartbeatScreen(onBack:()->Unit) {
   } catch(e:Exception) { errorMessage="Heartbeat belum tersedia. Periksa database Our Bond v4.5 dan koneksi." }
   finally { loading=false }
  }
- LaunchedEffect(Unit) { refresh(true);while(true){delay(15000);if(space!=null)refresh()} }
+ LaunchedEffect(Unit) {
+  refresh(true)
+  val currentSpace = space
+  if (currentSpace != null) {
+   val client = DeyandaryBackend.client
+   val channel = client.channel("heartbeat-presence-$currentSpace")
+   try {
+    launch {
+     channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+      this.table = "bond_emotions"
+     }.collect { refresh() }
+    }
+    launch {
+     channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+      this.table = "bond_pulses"
+     }.collect { refresh() }
+    }
+    channel.subscribe(blockUntilSubscribed = true)
+    awaitCancellation()
+   } finally {
+    client.realtime.removeChannel(channel)
+   }
+  }
+ }
  val mine=moods.firstOrNull { it.user_id==uid };val theirs=moods.firstOrNull { it.user_id==partner }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -111,7 +138,7 @@ internal fun NativeHeartbeatScreen(onBack:()->Unit) {
   }
   if(loading)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Violet,trackColor=Panel2)
   errorMessage?.let{Text(it,color=Rose,fontSize=10.sp)};info?.let{Text(it,color=Aqua,fontSize=10.sp)}
-  Text("Sinkronisasi otomatis setiap 15 detik · hanya dalam Universe privat kalian.",color=Muted,fontSize=9.sp)
+  Text("Pembaruan langsung melalui Supabase Realtime · hanya dalam Universe privat kalian.",color=Muted,fontSize=9.sp)
  }
 }
 private fun formatNativePulseTime(value:String):String=runCatching{DateTimeFormatter.ofPattern("d MMM · HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))}.getOrDefault(value)
