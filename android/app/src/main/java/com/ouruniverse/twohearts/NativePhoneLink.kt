@@ -1,6 +1,9 @@
 package com.ouruniverse.twohearts
 
 import android.Manifest
+import android.app.Activity
+import android.graphics.BitmapFactory
+import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +11,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -151,12 +157,12 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
         NativeRemotePairingCard()
         NativeRemoteSharedFolderCard()
         NativeRemoteFileManagerCard()
+        NativeRemoteScreenShareCard()
 
         Text("KOMPONEN SELANJUTNYA", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
         listOf(
             "Pairing dua arah dan identitas perangkat via Android Keystore",
             "Koneksi P2P WebRTC terenkripsi dengan konfigurasi STUN/TURN",
-            "Live screen melalui MediaProjection Android",
             "Remote control melalui AccessibilityService dengan persetujuan pemilik"
         ).forEachIndexed { index, item ->
             Row(
@@ -458,6 +464,119 @@ private fun NativeRemoteFileManagerCard() {
             }
 
             transferStatus?.let { Text(it, color = Aqua, fontSize = 9.sp, lineHeight = 14.sp) }
+            error?.let { Text(it, color = Rose, fontSize = 9.sp, lineHeight = 14.sp) }
+        }
+    }
+}
+
+
+@Composable
+private fun NativeRemoteScreenShareCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var connectionStatus by remember { mutableStateOf(NativeRemoteAgentService.connectionStatus) }
+    var isSharing by remember { mutableStateOf(NativeRemoteAgentService.isScreenSharing) }
+    var screenImage by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var frameSize by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val connected = connectionStatus.startsWith("Koneksi P2P aktif")
+
+    val captureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            NativeRemoteAgentService.startScreenCapture(context, result.resultCode, data)
+            error = null
+        } else {
+            error = "Izin berbagi layar dibatalkan."
+        }
+    }
+
+    val frameListener = remember {
+        object : NativeRemoteAgentService.ScreenFrameListener {
+            override fun onFrame(width: Int, height: Int, jpeg: ByteArray) {
+                val copy = jpeg.copyOf()
+                scope.launch {
+                    try {
+                        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            BitmapFactory.decodeByteArray(copy, 0, copy.size)?.asImageBitmap()
+                        }
+                        if (decoded != null) {
+                            screenImage = decoded
+                            frameSize = "${width} × ${height}"
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Frame layar tidak dapat ditampilkan."
+                    } finally {
+                        copy.fill(0)
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(frameListener) {
+        NativeRemoteAgentService.setScreenFrameListener(frameListener)
+        onDispose { NativeRemoteAgentService.setScreenFrameListener(null) }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            connectionStatus = NativeRemoteAgentService.connectionStatus
+            isSharing = NativeRemoteAgentService.isScreenSharing
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("LIVE SCREEN", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+            Text("Layar perangkat pasangan", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Berbagi layar hanya dimulai setelah pemilik HP menyetujui dialog sistem Android. Siaran dihentikan dari tombol di bawah atau ketika agent terputus.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            when {
+                screenImage != null -> {
+                    Image(
+                        bitmap = screenImage!!,
+                        contentDescription = "Tampilan layar perangkat pasangan",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    frameSize?.let { Text("Frame masuk · $it", color = Aqua, fontSize = 9.sp) }
+                }
+                else -> Text("Belum ada frame layar dari perangkat pasangan.", color = Muted, fontSize = 10.sp)
+            }
+            if (connected) {
+                Button(
+                    onClick = {
+                        if (isSharing) {
+                            NativeRemoteAgentService.stopScreenCapture(context)
+                            isSharing = false
+                        } else {
+                            val manager = context.getSystemService(MediaProjectionManager::class.java)
+                            captureLauncher.launch(manager.createScreenCaptureIntent())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSharing) Color(0xFF7A3F60) else Color(0xFF51466D)
+                    )
+                ) {
+                    Text(if (isSharing) "Hentikan berbagi layar HP ini" else "Bagikan layar HP ini")
+                }
+            } else {
+                Text("Sambungkan kedua HP terlebih dahulu untuk mengaktifkan live screen.", color = Muted, fontSize = 10.sp)
+            }
             error?.let { Text(it, color = Rose, fontSize = 9.sp, lineHeight = 14.sp) }
         }
     }
