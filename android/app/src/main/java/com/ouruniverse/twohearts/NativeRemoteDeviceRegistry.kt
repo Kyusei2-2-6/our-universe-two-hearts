@@ -33,6 +33,20 @@ internal data class NativeRemoteDeviceEnrollment(
     val created_at: String = ""
 )
 
+internal fun nativeRemoteUserError(error: Throwable, fallback: String): String {
+    val detail = error.message.orEmpty()
+    return when {
+        detail.contains("remote_device_enrollments", ignoreCase = true) ||
+            detail.contains("schema cache", ignoreCase = true) ->
+            "Database Remote Access belum disiapkan. Migration native remote-device registry perlu diterapkan di Supabase."
+        detail.contains("JWT", ignoreCase = true) ||
+            detail.contains("token", ignoreCase = true) ||
+            detail.contains("authorization", ignoreCase = true) ->
+            "Sesi akun tidak dapat diverifikasi. Masuk ulang ke Deyandary lalu coba lagi."
+        else -> fallback
+    }
+}
+
 internal object NativeRemoteDeviceRegistry {
     suspend fun registerThisDevice(): String {
         val session = DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated
@@ -100,7 +114,7 @@ internal fun NativeRemoteDeviceRegistryCard() {
             try {
                 devices = NativeRemoteDeviceRegistry.listUniverseDevices()
             } catch (e: Exception) {
-                error = e.message ?: "Daftar perangkat belum dapat dimuat."
+                error = nativeRemoteUserError(e, "Daftar perangkat belum dapat dimuat.")
             } finally {
                 loading = false
             }
@@ -142,7 +156,7 @@ internal fun NativeRemoteDeviceRegistryCard() {
                             message = "Perangkat terdaftar sebagai pending. Fingerprint: $fingerprint"
                             devices = NativeRemoteDeviceRegistry.listUniverseDevices()
                         } catch (e: Exception) {
-                            error = e.message ?: "Pendaftaran perangkat gagal."
+                            error = nativeRemoteUserError(e, "Pendaftaran perangkat gagal.")
                         } finally {
                             registering = false
                         }
