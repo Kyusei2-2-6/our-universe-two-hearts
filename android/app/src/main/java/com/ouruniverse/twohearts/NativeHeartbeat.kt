@@ -82,7 +82,7 @@ internal fun NativeHeartbeatScreen(onBack:()->Unit) {
    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
     Text("TWO HEARTS, ONE ORBIT",color=Violet,fontSize=9.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold)
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-     listOf("Kamu" to mine,"Pasangan" to theirs).forEach { (label,row)->Card(Modifier.weight(1f),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(11.dp)){Text(label,color=Muted,fontSize=9.sp);Text(moodChoices.firstOrNull { it.id==row?.mood }?.emoji ?: "♡",fontSize=24.sp);Text(moodChoices.firstOrNull { it.id==row?.mood }?.label ?: "Belum berbagi",color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold);if(!row?.note.isNullOrBlank())Text(row?.note.orEmpty(),color=Muted,fontSize=9.sp);Text(if(row==null)"Menunggu kabar" else "Intensitas "+row.intensity+"/5",color=Muted,fontSize=8.sp)}}
+     listOf("Kamu" to mine,"Pasangan" to theirs).forEach { (label,row)->Card(Modifier.weight(1f),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(11.dp)){Text(label,color=Muted,fontSize=9.sp);Text(moodChoices.firstOrNull { it.id==row?.mood }?.emoji ?: "♡",fontSize=24.sp);Text(moodChoices.firstOrNull { it.id==row?.mood }?.label ?: "Belum berbagi",color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold);if(!row?.note.isNullOrBlank())Text(row?.note.orEmpty(),color=Muted,fontSize=9.sp);Text(if(row==null)"Menunggu kabar" else "Intensitas "+row.intensity+"/5",color=Muted,fontSize=8.sp)}}}
     } 
     Text(if(partner==null)"Menunggu pasangan bergabung." else "Suasana hati diperbarui otomatis.",color=Muted,fontSize=10.sp)
    }
@@ -114,4 +114,4 @@ internal fun NativeHeartbeatScreen(onBack:()->Unit) {
   Text("Sinkronisasi otomatis setiap 15 detik · hanya dalam Universe privat kalian.",color=Muted,fontSize=9.sp)
  }
 }
-private fun formatPulseTime(value:String):String=runCatching{DateTimeFormatter.ofPattern("d MMM · HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))}.getOrDefault(value)
+private fun formatNativePulseTime(value:String):String=runCatching{DateTimeFormatter.ofPattern("d MMM · HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))}.getOrDefault(value)
