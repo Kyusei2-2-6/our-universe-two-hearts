@@ -1,6 +1,7 @@
 package com.ouruniverse.twohearts
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -210,7 +211,35 @@ internal class NativeRemoteConnectionCoordinator(
     }
 
     private suspend fun pollSignaling() {
+        var lastAuthorizationCheckAt = SystemClock.elapsedRealtime()
+        var consecutiveAuthorizationFailures = 0
         while (scope.isActive && !closed.get()) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastAuthorizationCheckAt >= AUTHORIZATION_RECHECK_INTERVAL_MS) {
+                lastAuthorizationCheckAt = now
+                try {
+                    val activePairStillExists = NativeRemotePairingApi.listActivePairs(deviceId)
+                        .any { it["id"]?.jsonPrimitive?.contentOrNull == pairId }
+                    if (!activePairStillExists) {
+                        fail("Akses remote dicabut atau keanggotaan Universe berubah.")
+                        return
+                    }
+                    val currentSession = NativeRemotePairingApi.status(sessionId)
+                    if (currentSession["state"]?.jsonPrimitive?.contentOrNull != "paired") {
+                        fail("Sesi pairing tidak lagi aktif.")
+                        return
+                    }
+                    consecutiveAuthorizationFailures = 0
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    consecutiveAuthorizationFailures += 1
+                    if (consecutiveAuthorizationFailures >= MAX_AUTHORIZATION_CHECK_FAILURES) {
+                        fail("Verifikasi akses remote gagal berulang kali. Koneksi ditutup demi keamanan.")
+                        return
+                    }
+                }
+            }
             val signals = NativeRemoteSignalingApi.poll(deviceId, pairId)
             val acknowledged = mutableListOf<String>()
             for (signal in signals) {
@@ -332,6 +361,8 @@ internal class NativeRemoteConnectionCoordinator(
 
     private companion object {
         const val SIGNAL_POLL_INTERVAL_MS = 800L
+        const val AUTHORIZATION_RECHECK_INTERVAL_MS = 10_000L
+        const val MAX_AUTHORIZATION_CHECK_FAILURES = 3
         const val MAX_PLAINTEXT_BYTES = 1024 * 1024
     }
 }
