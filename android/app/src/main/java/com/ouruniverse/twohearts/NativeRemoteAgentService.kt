@@ -252,6 +252,8 @@ class NativeRemoteAgentService : Service() {
         coordinator?.close()
         coordinator = null
         activeCoordinator = null
+        remotePeerControlAllowed = false
+        remoteControlPermissionUiListener?.onPermissionChanged(false)
         if (clearSavedPair) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DEVICE_ID)
@@ -404,6 +406,7 @@ class NativeRemoteAgentService : Service() {
             val allowed = runCatching {
                 Json.parseToJsonElement(plaintext.decodeToString()).jsonObject["allowed"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
             }.getOrDefault(false)
+            remotePeerControlAllowed = allowed
             remoteControlPermissionUiListener?.onPermissionChanged(allowed)
             return
         }
@@ -572,11 +575,14 @@ class NativeRemoteAgentService : Service() {
         @Volatile private var fileTransferUiListener: NativeRemoteFileTransferProtocol.Listener? = null
         @Volatile private var activeCoordinator: NativeRemoteConnectionCoordinator? = null
         @Volatile private var remoteControlPermissionUiListener: RemoteControlPermissionListener? = null
+        @Volatile var remotePeerControlAllowed: Boolean = false
+            private set
         @Volatile var remoteControlAllowed: Boolean = false
             private set
 
         internal fun setRemoteControlPermissionListener(listener: RemoteControlPermissionListener?) {
             remoteControlPermissionUiListener = listener
+            listener?.onPermissionChanged(remotePeerControlAllowed)
         }
 
         fun setRemoteControlAllowed(allowed: Boolean): Boolean {
