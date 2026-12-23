@@ -159,7 +159,13 @@ internal class NativeRemoteConnectionCoordinator(
                 }
 
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
-                    if (!closed.get()) listener.onConnectionState(state)
+                    if (closed.get()) return
+                    listener.onConnectionState(state)
+                    if (state == PeerConnection.IceConnectionState.FAILED) {
+                        // ICE FAILED is terminal for this transport instance. Do not
+                        // leave the foreground agent advertising a usable remote session.
+                        fail("Jalur WebRTC gagal. Putuskan sesi lalu sambungkan ulang untuk membuat jalur baru.")
+                    }
                 }
 
                 override fun onBinaryMessage(bytes: ByteArray) {
