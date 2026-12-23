@@ -33,6 +33,15 @@ private data class LivingHomeRelationship(
 @Serializable
 private data class LivingHomeMemberProfile(val id: String, val display_name: String = "")
 
+@Serializable
+private data class LivingHomePlanet(val id: String)
+
+@Serializable
+private data class LivingHomePlanetEntry(val entry_id: String)
+
+@Serializable
+private data class LivingHomeStory(val id: String)
+
 @Composable
 internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () -> Unit) {
     var universe by remember { mutableStateOf<NativeUniverse?>(null) }
@@ -40,6 +49,9 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
     var myDisplayName by remember { mutableStateOf("Kamu") }
     var partnerDisplayName by remember { mutableStateOf("Pasangan") }
     var days by remember { mutableStateOf<Long?>(null) }
+    var planetCount by remember { mutableIntStateOf(0) }
+    var memoryCount by remember { mutableIntStateOf(0) }
+    var storyCount by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -59,6 +71,28 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
             val partnerMember = result?.second?.firstOrNull { it.user_id != myId }
             myDisplayName = visibleProfiles.firstOrNull { it.id == myMember?.user_id }?.display_name?.takeIf { it.isNotBlank() } ?: "Kamu"
             partnerDisplayName = visibleProfiles.firstOrNull { it.id == partnerMember?.user_id }?.display_name?.takeIf { it.isNotBlank() } ?: "Pasangan"
+            val spaceId = result?.first?.id
+            if (spaceId != null) {
+                val planets = DeyandaryBackend.client.from("planets").select {
+                    filter { eq("universe_id", spaceId) }
+                    limit(2000)
+                }.decodeList<LivingHomePlanet>()
+                val links = DeyandaryBackend.client.from("planet_entries").select {
+                    filter { eq("universe_id", spaceId) }
+                    limit(2000)
+                }.decodeList<LivingHomePlanetEntry>()
+                val activeStories = DeyandaryBackend.client.from("stories").select {
+                    filter { eq("universe_id", spaceId); gt("expires_at", java.time.Instant.now().toString()) }
+                    limit(2000)
+                }.decodeList<LivingHomeStory>()
+                planetCount = planets.size
+                memoryCount = links.size
+                storyCount = activeStories.size
+            } else {
+                planetCount = 0
+                memoryCount = 0
+                storyCount = 0
+            }
             val profile = result?.first?.let { space ->
                 DeyandaryBackend.client.from("couple_relationship_profiles").select {
                     filter { eq("universe_id", space.id) }
@@ -109,6 +143,11 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
                     TextButton(onClick = onOpenUniverse) { Text("Buka", color = Violet, fontSize = 10.sp) }
                 }
                 HorizontalDivider(color = Line)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LivingHomeMetric("PLANET", planetCount.toString())
+                    LivingHomeMetric("KENANGAN", memoryCount.toString())
+                    LivingHomeMetric("STORY AKTIF", storyCount.toString())
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("PERJALANAN KALIAN", color = Muted, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
@@ -122,6 +161,17 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
             Text("Ringkasan belum dapat dimuat. Periksa koneksi lalu coba lagi.", color = Muted, fontSize = 10.sp)
             TextButton(onClick = { scope.launch { refresh() } }) { Text("Coba lagi", color = Violet) }
         }
+    }
+}
+
+@Composable
+private fun LivingHomeMetric(label: String, value: String) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Muted, fontSize = 8.sp, letterSpacing = .5.sp, maxLines = 1)
     }
 }
 
