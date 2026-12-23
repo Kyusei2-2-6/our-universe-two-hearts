@@ -13,6 +13,12 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +80,7 @@ private object NativePlanetsRepository {
         })
     }
 
-    suspend fun createPost(universeId: String, userId: String, planetId: String, title: String, body: String, type: String, story: Boolean) {
+    suspend fun createPost(universeId: String, userId: String, planetId: String, title: String, body: String, type: String, story: Boolean): String {
         val entryId = UUID.randomUUID().toString()
         DeyandaryBackend.client.from("entries").insert(buildJsonObject {
             put("id", entryId); put("universe_id", universeId); put("created_by", userId); put("updated_by", userId)
@@ -95,6 +101,7 @@ private object NativePlanetsRepository {
             runCatching { DeyandaryBackend.client.from("entries").delete { filter { eq("id", entryId) } } }
             throw error
         }
+        return entryId
     }
 }
 
@@ -117,6 +124,10 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var postBody by remember { mutableStateOf("") }
     var postType by remember { mutableStateOf("memory") }
     var asStory by remember { mutableStateOf(false) }
+    var postPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var photoBusy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> postPhotoUri = uri }
     var planetQuery by remember { mutableStateOf("") }
     var postQuery by remember { mutableStateOf("") }
     var postCategory by remember { mutableStateOf("Semua") }
@@ -254,13 +265,24 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                     listOf("memory", "note", "letter", "wish", "timeline").forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { postType = type; expanded = false }) }
                 }
             }
+            OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (postPhotoUri == null) "＋ Tambah foto" else "Ganti foto pilihan") }
+            postPhotoUri?.let { uri -> Text("Foto dipilih: ${uri.lastPathSegment ?: "gambar"}", color = Aqua, fontSize = 10.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = asStory, onCheckedChange = { asStory = it }); Text("Tambahkan ke story 24 jam", color = Muted, fontSize = 11.sp) }
         } },
         confirmButton = { TextButton(enabled = !busy && postTitle.isNotBlank() && postBody.isNotBlank(), onClick = {
             scope.launch { busy = true; try {
                 val planet = selected ?: error("Planet tidak dipilih.")
-                NativePlanetsRepository.createPost(universeId ?: NativeUniverseRepository.currentUniverseId(), userId ?: error("Sesi akun tidak ditemukan."), planet.id, postTitle, postBody, postType, asStory)
-                showPostForm = false; postTitle = ""; postBody = ""; asStory = false; refresh()
+                val uid = universeId ?: NativeUniverseRepository.currentUniverseId()
+                val author = userId ?: error("Sesi akun tidak ditemukan.")
+                val entryId = NativePlanetsRepository.createPost(uid, author, planet.id, postTitle, postBody, postType, asStory)
+                postPhotoUri?.let { uri ->
+                    photoBusy = true
+                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Foto tidak dapat dibaca.")
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "planet-photo"
+                    NativeAttachmentsRepository.uploadImage(uid, entryId, author, name, mime, bytes)
+                }
+                showPostForm = false; postTitle = ""; postBody = ""; asStory = false; postPhotoUri = null; refresh()
             } catch (e: Exception) { error = e.message } finally { busy = false } }
         }) { Text(if (busy) "Menyimpan…" else "Bagikan") } },
         dismissButton = { TextButton(onClick = { showPostForm = false }) { Text("Batal") } }
