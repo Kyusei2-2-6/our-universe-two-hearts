@@ -56,12 +56,43 @@ Deno.serve(async request => {
     if (deviceError || !device || device.state !== 'pending') return json({ error: 'Perangkat tidak terdaftar atau sudah dicabut.' }, 403);
 
     if (action === 'poll') {
+      const now = new Date().toISOString();
       const { data: inbox, error } = await admin.from('remote_device_signals')
         .select('id,pair_id,sender_device_id,kind,payload,created_at,expires_at')
         .eq('recipient_device_id', deviceId).is('consumed_at', null)
-        .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(50);
+        .gt('expires_at', now).order('created_at', { ascending: true }).limit(50);
       failIf(error);
-      return json({ signals: inbox || [] });
+      if (!inbox?.length) return json({ signals: [] });
+
+      // A queued offer/answer/ICE item must not outlive the trust relationship.
+      // Re-check the pair and both current Universe memberships at read time,
+      // not only when the sender originally enqueued the signal.
+      const pairIds = [...new Set(inbox.map((signal: any) => signal.pair_id))];
+      const { data: pairs, error: pairError } = await admin.from('remote_device_pairs')
+        .select('id,universe_id,device_a_id,device_b_id,user_a_id,user_b_id')
+        .in('id', pairIds).eq('state', 'active');
+      failIf(pairError);
+      if (!pairs?.length) return json({ signals: [] });
+
+      const pairById = new Map(pairs.map((pair: any) => [pair.id, pair]));
+      const userIds = [...new Set(pairs.flatMap((pair: any) => [pair.user_a_id, pair.user_b_id]))];
+      const universeIds = [...new Set(pairs.map((pair: any) => pair.universe_id))];
+      const { data: memberships, error: membershipError } = await admin.from('universe_members')
+        .select('universe_id,user_id').in('universe_id', universeIds).in('user_id', userIds);
+      failIf(membershipError);
+      const membershipKeys = new Set((memberships || []).map((row: any) => `${row.universe_id}:${row.user_id}`));
+
+      const allowedSignals = inbox.filter((signal: any) => {
+        const pair: any = pairById.get(signal.pair_id);
+        if (!pair || ![pair.device_a_id, pair.device_b_id].includes(deviceId)) return false;
+        const senderIsA = pair.device_a_id === signal.sender_device_id;
+        const senderUserId = senderIsA ? pair.user_a_id : pair.user_b_id;
+        const recipientUserId = pair.device_a_id === deviceId ? pair.user_a_id : pair.user_b_id;
+        return senderUserId !== recipientUserId &&
+          membershipKeys.has(`${pair.universe_id}:${pair.user_a_id}`) &&
+          membershipKeys.has(`${pair.universe_id}:${pair.user_b_id}`);
+      });
+      return json({ signals: allowedSignals });
     }
 
     if (action === 'ack') {
