@@ -40,6 +40,7 @@ class NativeRemoteAgentService : Service() {
             ACTION_STOP -> {
                 disconnectInternal(clearSavedPair = true)
                 isRunning = false
+                connectionStatus = "Agent nonaktif"
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -58,6 +59,9 @@ class NativeRemoteAgentService : Service() {
                 return START_STICKY
             }
             else -> {
+                if (connectionStatus == "Agent nonaktif") {
+                    connectionStatus = "Agent aktif · tidak ada koneksi remote"
+                }
                 startForeground(NOTIFICATION_ID, buildNotification(connectionStatus))
                 isRunning = true
                 if (intent == null) restoreSavedConnection()
@@ -163,6 +167,7 @@ class NativeRemoteAgentService : Service() {
         disconnectInternal(clearSavedPair = false)
         serviceScope.cancel()
         isRunning = false
+        connectionStatus = "Agent nonaktif"
         super.onDestroy()
     }
 
