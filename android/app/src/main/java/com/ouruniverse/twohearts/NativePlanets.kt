@@ -44,13 +44,13 @@ private object NativePlanetsRepository {
         DeyandaryBackend.client.from("planets").select {
             filter { eq("universe_id", universeId) }
             order("is_favorite", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            order("sort_order")
+            order("sort_order", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
         }.decodeList()
 
     suspend fun entries(universeId: String, planetId: String): List<NativePlanetEntry> {
         val links = DeyandaryBackend.client.from("planet_entries").select {
             filter { eq("universe_id", universeId); eq("planet_id", planetId) }
-            order("sort_order")
+            order("sort_order", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
         }.decodeList<NativePlanetLink>()
         if (links.isEmpty()) return emptyList()
         val records = DeyandaryBackend.client.from("entries").select {
