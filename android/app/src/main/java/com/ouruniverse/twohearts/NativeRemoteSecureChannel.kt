@@ -41,17 +41,26 @@ internal class NativeRemoteSecureChannel(
         val sequenceBytes = ByteBuffer.allocate(Long.SIZE_BYTES).order(ByteOrder.BIG_ENDIAN)
             .putLong(sequence).array()
         val aad = aadPrefix + sequenceBytes
-        val sealed = NativeRemoteSessionCrypto.encrypt(plaintext, sendKey, aadHash(aad))
-        val frame = ByteBuffer.allocate(HEADER_BYTES + sealed.nonce.size + sealed.ciphertext.size)
-            .order(ByteOrder.BIG_ENDIAN)
-            .put(MAGIC)
-            .putLong(sequence)
-            .put(sealed.nonce)
-            .putInt(sealed.ciphertext.size)
-            .put(sealed.ciphertext)
-            .array()
-        nextSendSequence++
-        return frame
+        val aadDigest = aadHash(aad)
+        val sealed = NativeRemoteSessionCrypto.encrypt(plaintext, sendKey, aadDigest)
+        try {
+            val frame = ByteBuffer.allocate(HEADER_BYTES + sealed.nonce.size + sealed.ciphertext.size)
+                .order(ByteOrder.BIG_ENDIAN)
+                .put(MAGIC)
+                .putLong(sequence)
+                .put(sealed.nonce)
+                .putInt(sealed.ciphertext.size)
+                .put(sealed.ciphertext)
+                .array()
+            nextSendSequence++
+            return frame
+        } finally {
+            sequenceBytes.fill(0)
+            aad.fill(0)
+            aadDigest.fill(0)
+            sealed.nonce.fill(0)
+            sealed.ciphertext.fill(0)
+        }
     }
 
     /**
@@ -87,13 +96,23 @@ internal class NativeRemoteSecureChannel(
         val ciphertext = ByteArray(ciphertextLength).also(buffer::get)
         val sequenceBytes = ByteBuffer.allocate(Long.SIZE_BYTES).order(ByteOrder.BIG_ENDIAN)
             .putLong(sequence).array()
-        val plaintext = NativeRemoteSessionCrypto.decrypt(
-            NativeRemoteSessionCrypto.SealedMessage(nonce, ciphertext),
-            receiveKey,
-            aadHash(aadPrefix + sequenceBytes)
-        )
-        nextReceiveSequence++
-        return plaintext
+        val aad = aadPrefix + sequenceBytes
+        val aadDigest = aadHash(aad)
+        try {
+            val plaintext = NativeRemoteSessionCrypto.decrypt(
+                NativeRemoteSessionCrypto.SealedMessage(nonce, ciphertext),
+                receiveKey,
+                aadDigest
+            )
+            nextReceiveSequence++
+            return plaintext
+        } finally {
+            nonce.fill(0)
+            ciphertext.fill(0)
+            sequenceBytes.fill(0)
+            aad.fill(0)
+            aadDigest.fill(0)
+        }
     }
 
     @Synchronized
