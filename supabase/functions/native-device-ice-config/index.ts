@@ -82,17 +82,32 @@ Deno.serve(async request => {
     // Keep the audit table bounded; only expired leases are eligible for cleanup.
     await admin.from('remote_device_ice_leases').delete().lt('expires_at', nowIso);
     // The database claim is serialized per device, so concurrent requests cannot bypass the cap.
+    const turnUrlsSetting = Deno.env.get('TURN_URLS')?.trim() || '';
+    const turnSecret = Deno.env.get('TURN_SHARED_SECRET') || '';
+    // A project can start with direct STUN connectivity while its own TURN relay
+    // is being provisioned. Never block a valid P2P attempt just because TURN is absent.
+    if (!turnUrlsSetting && !turnSecret) {
+      return json({
+        expires_at: Math.floor(Date.now() / 1000) + 300,
+        relay_available: false,
+        ice_servers: [{ urls: ['stun:stun.l.google.com:19302'] }]
+      });
+    }
+    if (!turnUrlsSetting || !turnSecret) {
+      return json({ error: 'TURN_URLS dan TURN_SHARED_SECRET harus dikonfigurasi bersama.' }, 503);
+    }
+
     const configuredTtl = Number(Deno.env.get('TURN_TTL_SECONDS') || '600');
     const ttl = Number.isFinite(configuredTtl)
       ? Math.min(900, Math.max(120, Math.floor(configuredTtl)))
       : 600;
-    const urls = env('TURN_URLS').split(',').map(value => value.trim()).filter(Boolean);
+    const urls = turnUrlsSetting.split(',').map(value => value.trim()).filter(Boolean);
     if (!urls.length || urls.some(value => !/^turns?:/i.test(value))) {
       return json({ error: 'TURN_URLS harus berisi satu atau lebih URL TURN yang valid.' }, 503);
     }
     const expiresAt = Math.floor(Date.now() / 1000) + ttl;
     const username = `${expiresAt}:${user.id}:${device.id}`;
-    const credential = await turnCredential(env('TURN_SHARED_SECRET'), username);
+    const credential = await turnCredential(turnSecret, username);
 
     const { data: leaseClaimed, error: leaseError } = await admin.rpc('claim_remote_device_ice_lease', {
       p_pair_id: pair.id,
@@ -109,6 +124,7 @@ Deno.serve(async request => {
 
     return json({
       expires_at: expiresAt,
+      relay_available: true,
       ice_servers: [
         { urls: ['stun:stun.l.google.com:19302'] },
         { urls, username, credential }
