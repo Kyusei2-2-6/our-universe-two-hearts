@@ -3,6 +3,8 @@ package com.ouruniverse.twohearts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,6 +117,9 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
     var postBody by remember { mutableStateOf("") }
     var postType by remember { mutableStateOf("memory") }
     var asStory by remember { mutableStateOf(false) }
+    var planetQuery by remember { mutableStateOf("") }
+    var postQuery by remember { mutableStateOf("") }
+    var postCategory by remember { mutableStateOf("Semua") }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -148,7 +153,10 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Violet) }
         else if (selected == null) {
             Text("Setiap planet adalah ruang terpisah untuk cerita dan hal yang kalian simpan bersama.", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = planetQuery, onValueChange = { planetQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Cari planet…") }, leadingIcon = { Text("⌕") })
+            val visiblePlanets = planets.filter { planet -> planet.name.contains(planetQuery, true) || (planet.description ?: "").contains(planetQuery, true) }
+            Spacer(Modifier.height(10.dp))
             if (planets.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -157,8 +165,10 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         Button(onClick = { showPlanetForm = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) { Text("Ciptakan planet") }
                     }
                 }
+            } else if (visiblePlanets.isEmpty()) {
+                Text("Tidak ada planet yang cocok dengan pencarian ini.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 18.dp))
             } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(planets, key = { it.id }) { planet ->
+                items(visiblePlanets, key = { it.id }) { planet ->
                     Card(Modifier.fillMaxWidth().clickable {
                         selected = planet
                         scope.launch {
@@ -182,6 +192,17 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
             }
         } else {
             Text(selected?.description.orEmpty(), color = Muted, fontSize = 12.sp)
+            OutlinedTextField(value = postQuery, onValueChange = { postQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Cari postingan di planet ini…") }, leadingIcon = { Text("⌕") })
+            val categories = listOf("Semua", "memory", "gallery", "note", "letter", "wish", "timeline", "music", "file", "capsule")
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                categories.forEach { category ->
+                    FilterChip(selected = postCategory == category, onClick = { postCategory = category }, label = { Text(if (category == "Semua") category else category.replaceFirstChar { it.uppercase() }) })
+                }
+            }
+            val visiblePosts = posts.filter { entry ->
+                (postCategory == "Semua" || entry.type.equals(postCategory, true)) &&
+                    (entry.title.contains(postQuery, true) || (entry.body ?: "").contains(postQuery, true))
+            }
             if (stories.isNotEmpty()) {
                 Text("STORY AKTIF · 24 JAM", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { stories.take(5).forEachIndexed { index, _ ->
@@ -190,11 +211,12 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("POSTINGAN", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
-                Text(posts.size.toString() + " isi", color = Muted, fontSize = 10.sp)
+                Text(visiblePosts.size.toString() + " dari " + posts.size + " isi", color = Muted, fontSize = 10.sp)
             }
             if (posts.isEmpty()) Text("Belum ada isi di planet ini. Tambahkan postingan pertama kalian.", color = Muted, fontSize = 12.sp)
+            else if (visiblePosts.isEmpty()) Text("Tidak ada postingan yang cocok. Coba kata kunci atau kategori lain.", color = Muted, fontSize = 12.sp)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(posts, key = { it.id }) { entry ->
+                items(visiblePosts, key = { it.id }) { entry ->
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(entry.type.uppercase(), color = Aqua, fontSize = 9.sp, letterSpacing = 1.2.sp)
