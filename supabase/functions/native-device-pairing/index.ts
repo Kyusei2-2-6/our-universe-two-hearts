@@ -149,9 +149,14 @@ Deno.serve(async request => {
       const { data: target, error: targetError } = await admin.from('remote_device_enrollments')
         .select('id,universe_id,user_id,state').eq('id', targetDeviceId).eq('universe_id', initiator.universe_id).maybeSingle();
       if (targetError || !target || target.state !== 'pending' || target.user_id === user.id) return json({ error: 'Perangkat pasangan tidak tersedia untuk pairing.' }, 404);
-      const { data: membership } = await admin.from('universe_members').select('user_id')
-        .eq('universe_id', initiator.universe_id).eq('user_id', user.id).maybeSingle();
-      if (!membership) return json({ error: 'Akses Universe ditolak.' }, 403);
+      const { data: memberships, error: membershipError } = await admin.from('universe_members').select('user_id')
+        .eq('universe_id', initiator.universe_id)
+        .in('user_id', [initiator.user_id, target.user_id]);
+      failIf(membershipError);
+      const activeMembers = new Set((memberships || []).map((row: any) => row.user_id));
+      if (!activeMembers.has(initiator.user_id) || !activeMembers.has(target.user_id)) {
+        return json({ error: 'Kedua akun harus masih menjadi anggota Universe yang sama.' }, 403);
+      }
       const { count } = await admin.from('remote_device_pairing_sessions').select('id', { count: 'exact', head: true })
         .eq('initiator_user_id', user.id).in('state', ['awaiting_keys', 'awaiting_proofs']).gt('expires_at', new Date().toISOString());
       if ((count || 0) >= 5) return json({ error: 'Terlalu banyak sesi pairing aktif. Coba lagi setelah beberapa saat.' }, 429);
