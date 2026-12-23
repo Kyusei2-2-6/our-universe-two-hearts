@@ -86,10 +86,11 @@ internal object NativeRemoteSignalingApi {
         }).getValue("signal").jsonObject
     }
 
-    suspend fun poll(deviceId: String): List<JsonObject> {
+    suspend fun poll(deviceId: String, pairId: String? = null): List<JsonObject> {
         val response = invoke(buildJsonObject {
             put("action", "poll")
             put("device_id", deviceId)
+            if (!pairId.isNullOrBlank()) put("pair_id", pairId)
         })
         return (response["signals"] as? JsonArray)?.map { it.jsonObject }.orEmpty()
     }

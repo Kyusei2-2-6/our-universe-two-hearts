@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.webrtc.PeerConnection
@@ -30,7 +31,8 @@ internal object NativeRemoteIceConfigApi {
 
     data class IceConfig(
         val servers: List<PeerConnection.IceServer>,
-        val expiresAtEpochSeconds: Long
+        val expiresAtEpochSeconds: Long,
+        val relayAvailable: Boolean
     ) {
         fun shouldRefresh(nowEpochSeconds: Long = System.currentTimeMillis() / 1000): Boolean =
             expiresAtEpochSeconds - nowEpochSeconds <= REFRESH_SKEW_SECONDS
@@ -107,7 +109,8 @@ internal object NativeRemoteIceConfigApi {
                 }
             }
             require(servers.isNotEmpty()) { "Tidak ada server ICE yang dapat digunakan." }
-            IceConfig(servers, expiresAt)
+            val relayAvailable = response["relay_available"]?.jsonPrimitive?.booleanOrNull ?: false
+            IceConfig(servers, expiresAt, relayAvailable)
         } finally {
             connection.disconnect()
         }

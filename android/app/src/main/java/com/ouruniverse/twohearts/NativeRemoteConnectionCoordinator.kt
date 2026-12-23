@@ -1,0 +1,329 @@
+package com.ouruniverse.twohearts
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.webrtc.IceCandidate
+import org.webrtc.PeerConnection
+import org.webrtc.SessionDescription
+import java.security.KeyPair
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Orchestrates a verified native peer session over WebRTC DataChannel.
+ *
+ * The caller must supply the ephemeral private key created during the two-sided
+ * pairing ceremony. This coordinator re-checks the active pair and paired session
+ * before obtaining TURN credentials or opening the peer transport.
+ */
+internal class NativeRemoteConnectionCoordinator(
+    context: Context,
+    private val deviceId: String,
+    private val pair: JsonObject,
+    private val localEphemeralKeyPair: KeyPair,
+    private val listener: Listener
+) : AutoCloseable {
+
+    interface Listener {
+        fun onConnectionState(state: PeerConnection.IceConnectionState)
+        fun onMessage(plaintext: ByteArray)
+        fun onFailure(message: String)
+    }
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val closed = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
+    private val remoteDescriptionSet = AtomicBoolean(false)
+    private val pendingCandidates = Collections.synchronizedList(mutableListOf<IceCandidate>())
+    private val seenSignals = Collections.synchronizedSet(mutableSetOf<String>())
+
+    private val pairId = pair["id"]?.jsonPrimitive?.contentOrNull
+        ?: error("ID pairing aktif tidak tersedia.")
+    private val sessionId = pair["session_id"]?.jsonPrimitive?.contentOrNull
+        ?: error("ID sesi pairing tidak tersedia.")
+    private val deviceA = pair["device_a_id"]?.jsonPrimitive?.contentOrNull
+        ?: error("Perangkat A tidak tersedia.")
+    private val deviceB = pair["device_b_id"]?.jsonPrimitive?.contentOrNull
+        ?: error("Perangkat B tidak tersedia.")
+    private val peerDeviceId = when (deviceId) {
+        deviceA -> deviceB
+        deviceB -> deviceA
+        else -> error("Perangkat ini bukan bagian dari pairing aktif.")
+    }
+    private val isOfferer = deviceId == deviceA
+
+    @Volatile private var peer: NativeWebRtcPeer? = null
+    @Volatile private var secureChannel: NativeRemoteSecureChannel? = null
+
+    fun start() {
+        check(started.compareAndSet(false, true)) { "Koneksi sudah dimulai." }
+        scope.launch {
+            try {
+                prepareAuthenticatedTransport()
+                if (isOfferer) createAndSendOffer()
+                pollSignaling()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                fail(error.message ?: "Koneksi native gagal disiapkan.")
+            }
+        }
+    }
+
+    /** Encrypts application payloads before they enter the WebRTC DataChannel. */
+    fun send(plaintext: ByteArray): Boolean {
+        check(!closed.get()) { "Koneksi sudah ditutup." }
+        require(plaintext.isNotEmpty() && plaintext.size <= MAX_PLAINTEXT_BYTES) {
+            "Pesan harus berukuran 1 byte sampai 1 MiB."
+        }
+        val encrypted = secureChannel?.seal(plaintext) ?: return false
+        return peer?.send(encrypted) == true
+    }
+
+    private suspend fun prepareAuthenticatedTransport() {
+        val activePairs = NativeRemotePairingApi.listActivePairs(deviceId)
+        check(activePairs.any { it["id"]?.jsonPrimitive?.contentOrNull == pairId }) {
+            "Pairing sudah tidak aktif atau akses perangkat telah dicabut."
+        }
+
+        val session = NativeRemotePairingApi.status(sessionId)
+        check(session["state"]?.jsonPrimitive?.contentOrNull == "paired") {
+            "Verifikasi dua perangkat belum selesai."
+        }
+        val sessionInitiator = session["initiator_device_id"]?.jsonPrimitive?.contentOrNull
+            ?: error("Perangkat pemulai sesi tidak tersedia.")
+        val sessionTarget = session["target_device_id"]?.jsonPrimitive?.contentOrNull
+            ?: error("Perangkat tujuan sesi tidak tersedia.")
+        check((sessionInitiator == deviceA || sessionInitiator == deviceB) &&
+            (sessionTarget == deviceA || sessionTarget == deviceB) && sessionInitiator != sessionTarget) {
+            "Identitas sesi tidak cocok dengan pairing aktif."
+        }
+
+        val isPairingInitiator = sessionInitiator == deviceId
+        val peerEphemeralField = if (isPairingInitiator) {
+            "target_ephemeral_key"
+        } else {
+            "initiator_ephemeral_key"
+        }
+        val peerEphemeral = session[peerEphemeralField]?.jsonPrimitive?.contentOrNull
+            ?: error("Kunci sementara perangkat pasangan tidak tersedia.")
+
+        val transcript = NativeRemotePairingApi.canonicalTranscript(session)
+        val transcriptHash = MessageDigest.getInstance("SHA-256").digest(transcript)
+        val keys = NativeRemoteSessionCrypto.deriveSessionKeys(
+            localEphemeralPrivateKey = localEphemeralKeyPair.private,
+            peerEphemeralPublicKeyBase64 = peerEphemeral,
+            transcriptHash = transcriptHash
+        )
+        secureChannel = NativeRemoteSecureChannel(keys, transcriptHash, isPairingInitiator)
+        keys.initiatorToResponder.fill(0)
+        keys.responderToInitiator.fill(0)
+
+        val iceConfig = NativeRemoteIceConfigApi.fetch(deviceId, pairId)
+        check(!iceConfig.shouldRefresh()) { "Kredensial TURN hampir kedaluwarsa. Coba sambungkan lagi." }
+
+        peer = NativeWebRtcPeer(
+            context = appContext,
+            iceServers = iceConfig.servers,
+            listener = object : NativeWebRtcPeer.Listener {
+                override fun onLocalDescription(description: SessionDescription) = Unit
+
+                override fun onLocalIceCandidate(candidate: IceCandidate) {
+                    if (closed.get()) return
+                    scope.launch {
+                        runCatching { sendIceCandidate(candidate) }
+                            .onFailure { if (!closed.get()) fail(it.message ?: "Kandidat ICE gagal dikirim.") }
+                    }
+                }
+
+                override fun onConnectionState(state: PeerConnection.IceConnectionState) {
+                    if (!closed.get()) listener.onConnectionState(state)
+                }
+
+                override fun onBinaryMessage(bytes: ByteArray) {
+                    if (closed.get()) return
+                    try {
+                        val plaintext = secureChannel?.open(bytes)
+                            ?: error("Kanal enkripsi belum siap.")
+                        listener.onMessage(plaintext)
+                    } catch (error: Exception) {
+                        fail(error.message ?: "Frame terenkripsi tidak dapat diverifikasi.")
+                    }
+                }
+
+                override fun onFailure(message: String) {
+                    if (!closed.get()) fail(message)
+                }
+            }
+        )
+
+        if (isOfferer) peer?.createReliableDataChannel()
+    }
+
+    private suspend fun createAndSendOffer() {
+        val transport = peer ?: error("Transport WebRTC belum siap.")
+        val offer = transport.createOffer()
+        transport.setLocalDescription(offer)
+        NativeRemoteSignalingApi.send(
+            deviceId, pairId, peerDeviceId, NativeRemoteSignalingApi.Kind.OFFER,
+            buildJsonObject {
+                put("type", offer.type.canonicalForm())
+                put("sdp", offer.description)
+            }
+        )
+    }
+
+    private suspend fun sendIceCandidate(candidate: IceCandidate) {
+        NativeRemoteSignalingApi.send(
+            deviceId, pairId, peerDeviceId, NativeRemoteSignalingApi.Kind.ICE,
+            buildJsonObject {
+                put("candidate", candidate.sdp)
+                if (candidate.sdpMid == null) put("sdpMid", JsonNull) else put("sdpMid", candidate.sdpMid)
+                put("sdpMLineIndex", candidate.sdpMLineIndex)
+            }
+        )
+    }
+
+    private suspend fun pollSignaling() {
+        while (scope.isActive && !closed.get()) {
+            val signals = NativeRemoteSignalingApi.poll(deviceId, pairId)
+            val acknowledged = mutableListOf<String>()
+            for (signal in signals) {
+                val signalId = signal["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                val signalPairId = signal["pair_id"]?.jsonPrimitive?.contentOrNull
+                val senderId = signal["sender_device_id"]?.jsonPrimitive?.contentOrNull
+                // A device can have more than one active pair. Leave other pairs'
+                // inbox messages untouched for their own connection coordinator.
+                if (signalPairId != pairId || senderId != peerDeviceId) continue
+                if (!seenSignals.add(signalId)) {
+                    acknowledged += signalId
+                    continue
+                }
+                try {
+                    val kind = signal["kind"]?.jsonPrimitive?.contentOrNull
+                    val payload = signal["payload"]?.jsonObject
+                        ?: error("Payload signaling kosong.")
+                    when (kind) {
+                        "offer" -> receiveOffer(payload)
+                        "answer" -> receiveAnswer(payload)
+                        "ice" -> receiveIceCandidate(payload)
+                        else -> error("Jenis signaling tidak dikenal.")
+                    }
+                } catch (error: Exception) {
+                    if (!closed.get()) fail(error.message ?: "Pesan signaling tidak dapat diproses.")
+                } finally {
+                    acknowledged += signalId
+                }
+            }
+            if (acknowledged.isNotEmpty()) {
+                runCatching { NativeRemoteSignalingApi.acknowledge(deviceId, acknowledged) }
+            }
+            delay(SIGNAL_POLL_INTERVAL_MS)
+        }
+    }
+
+    private suspend fun receiveOffer(payload: JsonObject) {
+        check(!isOfferer) { "Perangkat offerer menerima offer yang tidak diharapkan." }
+        check(!remoteDescriptionSet.get()) { "Offer WebRTC duplikat ditolak." }
+        val sdp = payload["sdp"]?.jsonPrimitive?.contentOrNull
+            ?: error("SDP offer kosong.")
+        val type = payload["type"]?.jsonPrimitive?.contentOrNull
+        check(type == "offer") { "Jenis SDP offer tidak cocok." }
+        val transport = peer ?: error("Transport WebRTC belum siap.")
+        transport.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, sdp))
+        remoteDescriptionSet.set(true)
+        flushPendingCandidates()
+
+        val answer = transport.createAnswer()
+        transport.setLocalDescription(answer)
+        NativeRemoteSignalingApi.send(
+            deviceId, pairId, peerDeviceId, NativeRemoteSignalingApi.Kind.ANSWER,
+            buildJsonObject {
+                put("type", answer.type.canonicalForm())
+                put("sdp", answer.description)
+            }
+        )
+    }
+
+    private suspend fun receiveAnswer(payload: JsonObject) {
+        check(isOfferer) { "Perangkat responder menerima answer yang tidak diharapkan." }
+        check(!remoteDescriptionSet.get()) { "Answer WebRTC duplikat ditolak." }
+        val sdp = payload["sdp"]?.jsonPrimitive?.contentOrNull
+            ?: error("SDP answer kosong.")
+        check(payload["type"]?.jsonPrimitive?.contentOrNull == "answer") {
+            "Jenis SDP answer tidak cocok."
+        }
+        val transport = peer ?: error("Transport WebRTC belum siap.")
+        transport.setRemoteDescription(SessionDescription(SessionDescription.Type.ANSWER, sdp))
+        remoteDescriptionSet.set(true)
+        flushPendingCandidates()
+    }
+
+    private fun receiveIceCandidate(payload: JsonObject) {
+        val candidate = payload["candidate"]?.jsonPrimitive?.contentOrNull
+            ?: error("Kandidat ICE kosong.")
+        val mid = payload["sdpMid"]?.jsonPrimitive?.contentOrNull
+        val lineIndex = payload["sdpMLineIndex"]?.jsonPrimitive?.intOrNull
+            ?: error("Indeks media ICE tidak valid.")
+        val iceCandidate = IceCandidate(mid, lineIndex, candidate)
+        if (remoteDescriptionSet.get()) {
+            check(peer?.addRemoteIceCandidate(iceCandidate) == true) {
+                "Kandidat ICE remote ditolak WebRTC."
+            }
+        } else {
+            pendingCandidates += iceCandidate
+        }
+    }
+
+    private fun flushPendingCandidates() {
+        val queued = synchronized(pendingCandidates) {
+            pendingCandidates.toList().also { pendingCandidates.clear() }
+        }
+        queued.forEach { candidate ->
+            check(peer?.addRemoteIceCandidate(candidate) == true) {
+                "Kandidat ICE tertunda ditolak WebRTC."
+            }
+        }
+    }
+
+    private fun fail(message: String) {
+        if (!closed.compareAndSet(false, true)) return
+        listener.onFailure(message)
+        secureChannel?.close()
+        secureChannel = null
+        peer?.close()
+        peer = null
+        scope.cancel()
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        secureChannel?.close()
+        secureChannel = null
+        peer?.close()
+        peer = null
+        scope.cancel()
+    }
+
+    private companion object {
+        const val SIGNAL_POLL_INTERVAL_MS = 800L
+        const val MAX_PLAINTEXT_BYTES = 1024 * 1024
+    }
+}

@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,22 +38,27 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.KeyPair
 
 @Composable
 internal fun NativeRemotePairingCard() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activeSessions = remember { mutableStateMapOf<String, JsonObject>() }
     val ephemeralKeys = remember { mutableStateMapOf<String, KeyPair>() }
     val submittedProofs = remember { mutableStateMapOf<String, Boolean>() }
     var devices by remember { mutableStateOf<List<NativeRemoteDeviceEnrollment>>(emptyList()) }
     var pending by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var activePairs by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var ownDevice by remember { mutableStateOf<NativeRemoteDeviceEnrollment?>(null) }
     var loading by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var activeConnection by remember { mutableStateOf<NativeRemoteConnectionCoordinator?>(null) }
+    var connectionState by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -68,6 +75,7 @@ internal fun NativeRemotePairingCard() {
                 }
                 val own = ownDevice
                 pending = if (own != null) NativeRemotePairingApi.listPending(own.id) else emptyList()
+                activePairs = if (own != null) NativeRemotePairingApi.listActivePairs(own.id) else emptyList()
             } catch (e: Exception) {
                 errorMessage = e.message ?: "Data pairing belum dapat dimuat."
             } finally {
@@ -130,6 +138,7 @@ internal fun NativeRemotePairingCard() {
         val own = ownDevice ?: return
         val inbox = runCatching { NativeRemotePairingApi.listPending(own.id) }.getOrDefault(emptyList())
         pending = inbox
+        activePairs = runCatching { NativeRemotePairingApi.listActivePairs(own.id) }.getOrDefault(activePairs)
         activeSessions.keys.toList().forEach { sessionId ->
             runCatching {
                 var session = NativeRemotePairingApi.status(sessionId)
@@ -142,18 +151,17 @@ internal fun NativeRemotePairingCard() {
                     submittedProofs[sessionId] = true
                     if (result["paired"]?.jsonPrimitive?.content == "true") {
                         message = "Kedua HP berhasil diverifikasi. Pairing aman sudah aktif."
-                        ephemeralKeys.remove(sessionId)
                         submittedProofs.remove(sessionId)
                     }
                     session = NativeRemotePairingApi.status(sessionId)
                 }
                 activeSessions[sessionId] = session
-                if ((session["state"]?.jsonPrimitive?.content ?: "") in listOf("paired", "expired", "revoked")) {
+                if ((session["state"]?.jsonPrimitive?.content ?: "") in listOf("expired", "revoked")) {
                     ephemeralKeys.remove(sessionId)
                     submittedProofs.remove(sessionId)
-                    if (session["state"]?.jsonPrimitive?.content == "paired") {
-                        message = "Kedua HP berhasil diverifikasi. Pairing aman sudah aktif."
-                    }
+                }
+                if (session["state"]?.jsonPrimitive?.content == "paired") {
+                    message = "Kedua HP berhasil diverifikasi. Pairing aman sudah aktif."
                 }
             }.onFailure { e ->
                 if (e.message?.contains("kedaluwarsa", ignoreCase = true) == true) {
@@ -164,6 +172,68 @@ internal fun NativeRemotePairingCard() {
                 }
             }
         }
+    }
+
+    fun connectToPair(pair: JsonObject) {
+        val own = ownDevice ?: run { errorMessage = "Perangkat ini belum terdaftar."; return }
+        val sessionId = pair["session_id"]?.jsonPrimitive?.content ?: return
+        val ephemeral = ephemeralKeys[sessionId] ?: run {
+            errorMessage = "Kunci sesi pairing tidak tersedia di memori HP ini. Ulangi pairing di kedua HP sebelum menyambungkan."
+            return
+        }
+        scope.launch {
+            busyId = pair["id"]?.jsonPrimitive?.content
+            errorMessage = null
+            try {
+                activeConnection?.close()
+                connectionState = "Mempersiapkan koneksi aman…"
+                val coordinator = NativeRemoteConnectionCoordinator(
+                    context = context,
+                    deviceId = own.id,
+                    pair = pair,
+                    localEphemeralKeyPair = ephemeral,
+                    listener = object : NativeRemoteConnectionCoordinator.Listener {
+                        override fun onConnectionState(state: org.webrtc.PeerConnection.IceConnectionState) {
+                            scope.launch {
+                                connectionState = when (state) {
+                                    org.webrtc.PeerConnection.IceConnectionState.CONNECTED,
+                                    org.webrtc.PeerConnection.IceConnectionState.COMPLETED -> "Terhubung langsung · kanal terenkripsi aktif"
+                                    org.webrtc.PeerConnection.IceConnectionState.CHECKING -> "Mencari jalur P2P…"
+                                    org.webrtc.PeerConnection.IceConnectionState.DISCONNECTED -> "Koneksi terputus sementara"
+                                    org.webrtc.PeerConnection.IceConnectionState.FAILED -> "Koneksi gagal"
+                                    org.webrtc.PeerConnection.IceConnectionState.CLOSED -> "Koneksi ditutup"
+                                    else -> "Menyiapkan jalur jaringan…"
+                                }
+                            }
+                        }
+
+                        override fun onMessage(plaintext: ByteArray) {
+                            scope.launch {
+                                connectionState = "Data terenkripsi diterima (${plaintext.size} byte)"
+                            }
+                        }
+
+                        override fun onFailure(message: String) {
+                            scope.launch {
+                                connectionState = "Koneksi gagal: $message"
+                                errorMessage = message
+                            }
+                        }
+                    }
+                )
+                activeConnection = coordinator
+                coordinator.start()
+                message = "Permintaan koneksi P2P aman dimulai."
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Tidak dapat memulai koneksi P2P."
+            } finally {
+                busyId = null
+            }
+        }
+    }
+
+    DisposableEffect(activeConnection) {
+        onDispose { activeConnection?.close() }
     }
 
     LaunchedEffect(Unit) {
@@ -239,6 +309,48 @@ internal fun NativeRemotePairingCard() {
                 }
             }
 
+            if (activePairs.isNotEmpty()) {
+                Text("PERANGKAT TERTAUT", color = Violet, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                activePairs.forEach { pair ->
+                    val pairId = pair["id"]?.jsonPrimitive?.content.orEmpty()
+                    val sessionId = pair["session_id"]?.jsonPrimitive?.content.orEmpty()
+                    val peerInfo = pair["peer_device"]?.jsonObject
+                    val peerName = peerInfo?.get("device_name")?.jsonPrimitive?.content ?: "HP pasangan"
+                    val canConnect = ephemeralKeys.containsKey(sessionId)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(peerName, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Pairing aktif · identitas terverifikasi", color = Aqua, fontSize = 9.sp)
+                        }
+                        Button(
+                            onClick = { connectToPair(pair) },
+                            enabled = busyId == null && canConnect,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))
+                        ) { Text(if (busyId == pairId) "..." else "Sambungkan", fontSize = 10.sp) }
+                    }
+                    if (!canConnect) {
+                        Text("Kunci sesi sementara tidak tersimpan di memori. Untuk tahap ini, ulangi pairing pada kedua HP sebelum membuat koneksi.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                    }
+                }
+            }
+            connectionState?.let { state ->
+                Text(state, color = if (state.contains("Terhubung")) Aqua else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+            if (activeConnection != null) {
+                OutlinedButton(
+                    onClick = {
+                        activeConnection?.close()
+                        activeConnection = null
+                        connectionState = "Koneksi diputus."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Putuskan koneksi", color = Rose, fontSize = 10.sp) }
+            }
+
             activeSessions.values.forEach { session ->
                 val id = session["id"]?.jsonPrimitive?.content.orEmpty()
                 val state = session["state"]?.jsonPrimitive?.content.orEmpty()
@@ -264,7 +376,7 @@ internal fun NativeRemotePairingCard() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Muat ulang perangkat & permintaan", color = Violet, fontSize = 10.sp) }
             Text(
-                "Pairing hanya membuktikan identitas dan persetujuan kedua HP. Belum membuka layar, file, atau kendali jarak jauh.",
+                "Koneksi P2P DataChannel memakai enkripsi sesi dan signaling terautentikasi. Live screen, transfer file, dan remote control masih tahap berikutnya.",
                 color = Muted, fontSize = 9.sp, lineHeight = 14.sp
             )
         }
