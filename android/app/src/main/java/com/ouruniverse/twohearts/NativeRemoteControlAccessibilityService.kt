@@ -38,9 +38,12 @@ class NativeRemoteControlAccessibilityService : AccessibilityService() {
             if (!normalizedX.isFinite() || !normalizedY.isFinite()) return false
             if (normalizedX !in 0f..1f || normalizedY !in 0f..1f) return false
             val metrics = service.resources.displayMetrics
-            val x = normalizedX * metrics.widthPixels
-            val y = normalizedY * metrics.heightPixels
-            val path = Path().apply { moveTo(x, y) }
+            val x = normalizedX * (metrics.widthPixels - 1).coerceAtLeast(1)
+            val y = normalizedY * (metrics.heightPixels - 1).coerceAtLeast(1)
+            val path = Path().apply {
+                moveTo(x, y)
+                lineTo((x + 1f).coerceAtMost(metrics.widthPixels.toFloat()), y)
+            }
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
                 .build()
