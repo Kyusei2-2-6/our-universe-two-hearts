@@ -63,10 +63,14 @@ internal fun NativeCalendarSection() {
         loading = true
         errorMessage = null
         try {
+            val universeId = NativeUniverseRepository.currentUniverseId()
             events = DeyandaryBackend.client.from("couple_calendar_events")
-                .select()
+                .select {
+                    filter { eq("universe_id", universeId) }
+                    order("start_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+                    limit(300)
+                }
                 .decodeList<CalendarEntry>()
-                .sortedBy { it.start_at }
         } catch (e: Exception) {
             errorMessage = e.message ?: "Kalender belum dapat dimuat."
         } finally {

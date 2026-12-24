@@ -23,7 +23,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Serializable
-private data class TimelineMomentRow(val id:String,val title:String,val story:String?=null,val moment_at:String,val kind:String="memory",val owner_id:String)
+private data class TimelineMomentRow(val id:String,val universe_id:String,val title:String,val story:String?=null,val moment_at:String,val kind:String="memory",val owner_id:String)
 @Serializable
 private data class TimelineCalendarRow(val id:String,val title:String,val notes:String?=null,val location:String?=null,val start_at:String,val timeline_enabled:Boolean=false,val event_type:String="personal")
 
@@ -40,9 +40,17 @@ internal fun NativeLoveTimelineScreen(onBack:()->Unit) {
  suspend fun load() {
   loading=true; error=null
   try {
-   NativeUniverseRepository.currentUniverseId()
-   moments=DeyandaryBackend.client.from("love_timeline_moments").select().decodeList<TimelineMomentRow>()
-   events=DeyandaryBackend.client.from("couple_calendar_events").select().decodeList<TimelineCalendarRow>().filter{it.timeline_enabled}
+   val universeId = NativeUniverseRepository.currentUniverseId()
+   moments=DeyandaryBackend.client.from("love_timeline_moments").select {
+    filter { eq("universe_id", universeId) }
+    order("moment_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+    limit(300)
+   }.decodeList<TimelineMomentRow>()
+   events=DeyandaryBackend.client.from("couple_calendar_events").select {
+    filter { eq("universe_id", universeId); eq("timeline_enabled", true) }
+    order("start_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+    limit(300)
+   }.decodeList<TimelineCalendarRow>()
   } catch(e:Exception){error=e.message?: "Timeline gagal dimuat."} finally{loading=false}
  }
  LaunchedEffect(Unit){load()}
@@ -79,7 +87,7 @@ internal fun NativeLoveTimelineScreen(onBack:()->Unit) {
   Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("all","moment","calendar").forEach{v->FilterChip(filter==v,{filter=v},label={Text(when(v){"all"->"Semua";"moment"->"Momen";else->"Kalender"})})}}
   if(loading) CircularProgressIndicator(color=Violet)
   else {
-   if(filter!="calendar") moments.sortedByDescending{it.moment_at}.forEach{m->
+   if(filter!="calendar") moments.forEach{m->
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Panel)){
      Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
       Text(m.kind.uppercase(),color=Violet,fontSize=9.sp,fontWeight=FontWeight.Bold)
