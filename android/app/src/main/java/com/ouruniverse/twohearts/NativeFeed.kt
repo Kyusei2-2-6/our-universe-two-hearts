@@ -49,6 +49,7 @@ private data class NativeFeedEntry(
 private data class NativeFeedComment(
     val id: String,
     val entry_id: String,
+    val universe_id: String,
     val user_id: String,
     val body: String,
     val created_at: String = "",
@@ -58,29 +59,45 @@ private data class NativeFeedComment(
 private data class NativeFeedReaction(
     val id: String,
     val entry_id: String,
+    val universe_id: String,
     val user_id: String,
     val emoji: String,
 )
 
 private object NativeFeedRepository {
-    suspend fun recentEntries(): List<NativeFeedEntry> {
-        val rows = DeyandaryBackend.client.from("entries").select().decodeList<NativeFeedEntry>()
-        return rows.sortedByDescending { it.event_date ?: it.created_at }
-    }
-
-    suspend fun galleryPage(offset: Long, pageSize: Long): List<NativeFeedEntry> =
+    suspend fun recentEntries(universeId: String): List<NativeFeedEntry> =
         DeyandaryBackend.client.from("entries").select {
-            filter { eq("type", "gallery") }
+            filter { eq("universe_id", universeId) }
+            order("created_at", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+            limit(300)
+        }.decodeList<NativeFeedEntry>()
+
+
+
+    suspend fun galleryPage(universeId: String, offset: Long, pageSize: Long): List<NativeFeedEntry> =
+        DeyandaryBackend.client.from("entries").select {
+            filter {
+                eq("universe_id", universeId)
+                eq("type", "gallery")
+            }
             order("created_at", Order.DESCENDING)
             order("id", Order.DESCENDING)
             range(offset..(offset + pageSize - 1))
         }.decodeList<NativeFeedEntry>()
 
-    suspend fun comments(): List<NativeFeedComment> =
-        DeyandaryBackend.client.from("comments").select().decodeList<NativeFeedComment>()
+    suspend fun comments(universeId: String): List<NativeFeedComment> =
+        DeyandaryBackend.client.from("comments").select {
+            filter { eq("universe_id", universeId) }
+            order("created_at", Order.ASCENDING)
+            limit(1000)
+        }.decodeList<NativeFeedComment>()
 
-    suspend fun reactions(): List<NativeFeedReaction> =
-        DeyandaryBackend.client.from("reactions").select().decodeList<NativeFeedReaction>()
+    suspend fun reactions(universeId: String): List<NativeFeedReaction> =
+        DeyandaryBackend.client.from("reactions").select {
+            filter { eq("universe_id", universeId) }
+            limit(2000)
+        }.decodeList<NativeFeedReaction>()
 
     suspend fun addComment(entry: NativeFeedEntry, userId: String, body: String) {
         DeyandaryBackend.client.from("comments").insert(buildJsonObject {
@@ -118,6 +135,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
     var reactions by remember { mutableStateOf<List<NativeFeedReaction>>(emptyList()) }
     var attachments by remember { mutableStateOf<List<NativeFeedAttachment>>(emptyList()) }
     var currentUserId by remember { mutableStateOf<String?>(null) }
+    var currentUniverseId by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var expandedEntryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -134,18 +152,21 @@ internal fun NativeFeedSection(entryType: String? = null) {
         try {
             currentUserId = (DeyandaryBackend.client.auth.sessionStatus.value as? io.github.jan.supabase.auth.status.SessionStatus.Authenticated)
                 ?.session?.user?.id ?: error("Sesi akun tidak ditemukan.")
+            val universeId = NativeUniverseRepository.getMyUniverse()?.first?.id
+                ?: error("Universe aktif tidak ditemukan.")
+            currentUniverseId = universeId
             if (entryType == "gallery") {
-                val firstPage = NativeFeedRepository.galleryPage(offset = 0, pageSize = 18)
+                val firstPage = NativeFeedRepository.galleryPage(universeId, offset = 0, pageSize = 18)
                 entries = firstPage
                 galleryHasMore = firstPage.size == 18
             } else {
-                entries = NativeFeedRepository.recentEntries()
+                entries = NativeFeedRepository.recentEntries(universeId)
             }
             if (entryType != "gallery") {
-                comments = NativeFeedRepository.comments()
-                reactions = NativeFeedRepository.reactions()
+                comments = NativeFeedRepository.comments(universeId)
+                reactions = NativeFeedRepository.reactions(universeId)
             }
-            attachments = NativeAttachmentsRepository.forFeed()
+            attachments = NativeAttachmentsRepository.forFeed(universeId)
         } catch (e: Exception) {
             error = e.message ?: "Kenangan belum dapat dimuat."
         } finally {
@@ -155,8 +176,9 @@ internal fun NativeFeedSection(entryType: String? = null) {
 
     LaunchedEffect(Unit) {
         load()
+        val activeUniverseId = currentUniverseId ?: return@LaunchedEffect
         val client = DeyandaryBackend.client
-        val channel = client.channel("universe-feed-live")
+        val channel = client.channel("universe-feed-live-$activeUniverseId")
         val tables = listOf("entries", "comments", "reactions", "attachments")
         try {
             tables.forEach { table ->
@@ -168,18 +190,18 @@ internal fun NativeFeedSection(entryType: String? = null) {
                         // comment, reaction, or attachment. RLS still scopes all reads.
                         try {
                             if (entryType == "gallery") {
-                                val firstPage = NativeFeedRepository.galleryPage(offset = 0, pageSize = 18)
+                                val firstPage = NativeFeedRepository.galleryPage(activeUniverseId, offset = 0, pageSize = 18)
                                 entries = firstPage
                                 galleryHasMore = firstPage.size == 18
                                 selectedGalleryEntryId = null
                             } else {
-                                entries = NativeFeedRepository.recentEntries()
+                                entries = NativeFeedRepository.recentEntries(activeUniverseId)
                             }
                             if (entryType != "gallery") {
-                                comments = NativeFeedRepository.comments()
-                                reactions = NativeFeedRepository.reactions()
+                                comments = NativeFeedRepository.comments(activeUniverseId)
+                                reactions = NativeFeedRepository.reactions(activeUniverseId)
                             }
-                            attachments = NativeAttachmentsRepository.forFeed()
+                            attachments = NativeAttachmentsRepository.forFeed(activeUniverseId)
                             error = null
                         } catch (e: Exception) {
                             error = e.message ?: "Pembaruan feed belum dapat dimuat."
@@ -272,7 +294,9 @@ internal fun NativeFeedSection(entryType: String? = null) {
                                 scope.launch {
                                     loadingMoreGallery = true
                                     try {
+                                        val universeId = currentUniverseId ?: error("Universe aktif tidak ditemukan.")
                                         val nextPage = NativeFeedRepository.galleryPage(
+                                            universeId = universeId,
                                             offset = entries.size.toLong(),
                                             pageSize = 18
                                         )
@@ -335,7 +359,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
                                         busyEntryIds = busyEntryIds + entry.id
                                         try {
                                             NativeFeedRepository.toggleHeart(entry, userId, myHeart)
-                                            reactions = NativeFeedRepository.reactions()
+                                            reactions = NativeFeedRepository.reactions(currentUniverseId ?: error("Universe aktif tidak ditemukan."))
                                         } catch (e: Exception) {
                                             error = e.message ?: "Reaksi belum berhasil disimpan."
                                         } finally {
