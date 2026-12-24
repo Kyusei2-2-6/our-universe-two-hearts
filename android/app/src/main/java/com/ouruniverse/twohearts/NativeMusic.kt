@@ -40,6 +40,7 @@ import java.io.File
 @Serializable
 internal data class NativeMusicEntry(
     val id: String,
+    val universe_id: String,
     val title: String,
     val body: String? = null,
     val type: String = "music",
@@ -50,6 +51,7 @@ internal data class NativeMusicEntry(
 @Serializable
 internal data class NativeMusicAttachment(
     val id: String,
+    val universe_id: String,
     val entry_id: String,
     val kind: String,
     val file_path: String,
@@ -64,9 +66,10 @@ internal data class NativeMusicTrack(
 )
 
 internal object NativeMusicRepository {
-    suspend fun playlist(): List<NativeMusicTrack> {
+    suspend fun playlist(universeId: String): List<NativeMusicTrack> {
         val entries = DeyandaryBackend.client.from("entries").select {
             filter {
+                eq("universe_id", universeId)
                 eq("type", "music")
                 eq("status", "active")
             }
@@ -74,7 +77,10 @@ internal object NativeMusicRepository {
         if (entries.isEmpty()) return emptyList()
 
         val audio = DeyandaryBackend.client.from("attachments").select {
-            filter { eq("kind", "audio") }
+            filter {
+                eq("universe_id", universeId)
+                eq("kind", "audio")
+            }
         }.decodeList<NativeMusicAttachment>()
         val byEntry = audio.groupBy { it.entry_id }
         return entries.sortedByDescending { it.created_at }.flatMap { entry ->
@@ -191,7 +197,9 @@ internal fun NativeMusicScreen(onBack: () -> Unit, onCreateMusic: () -> Unit) {
             loading = true
             error = null
             try {
-                tracks = NativeMusicRepository.playlist()
+                val universeId = NativeUniverseRepository.getMyUniverse()?.first?.id
+                    ?: error("Universe aktif tidak ditemukan.")
+                tracks = NativeMusicRepository.playlist(universeId)
                 if (selectedIndex >= tracks.size) selectedIndex = 0
                 if (tracks.isEmpty()) releasePlayer()
             } catch (e: Exception) {
