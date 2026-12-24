@@ -48,7 +48,7 @@ private data class NativePlanetEntry(val id: String, val universe_id: String, va
 private data class NativePlanetLink(val entry_id: String, val sort_order: Int = 0)
 
 @Serializable
-private data class NativePlanetStory(val id: String, val planet_id: String, val entry_id: String, val expires_at: String)
+private data class NativePlanetStory(val id: String, val universe_id: String, val planet_id: String, val entry_id: String, val expires_at: String)
 
 private object NativePlanetsRepository {
     suspend fun planets(universeId: String): List<NativePlanet> =
@@ -70,18 +70,24 @@ private object NativePlanetsRepository {
         return links.mapNotNull { records[it.entry_id] }
     }
 
-    suspend fun stories(planetId: String): List<NativePlanetStory> =
+    suspend fun stories(universeId: String, planetId: String): List<NativePlanetStory> =
         DeyandaryBackend.client.from("stories").select {
-            filter { eq("planet_id", planetId); gt("expires_at", Instant.now().toString()) }
+            filter {
+                eq("universe_id", universeId)
+                eq("planet_id", planetId)
+                gt("expires_at", Instant.now().toString())
+            }
+            order("expires_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(100)
         }.decodeList()
 
-    suspend fun updatePlanet(planetId: String, userId: String, name: String, description: String, style: String, accent: String, favorite: Boolean, coverPath: String?) {
+    suspend fun updatePlanet(universeId: String, planetId: String, userId: String, name: String, description: String, style: String, accent: String, favorite: Boolean, coverPath: String?) {
         DeyandaryBackend.client.from("planets").update(buildJsonObject {
             put("name", name.trim()); put("description", description.trim())
             put("planet_style", style); put("accent_color", accent)
             put("is_favorite", favorite); put("updated_by", userId)
             if (coverPath != null) put("cover_path", coverPath)
-        }) { filter { eq("id", planetId) } }
+        }) { filter { eq("id", planetId); eq("universe_id", universeId) } }
     }
 
     suspend fun uploadCover(universeId: String, planetId: String, mimeType: String, bytes: ByteArray): String {
@@ -176,7 +182,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 planets = NativePlanetsRepository.planets(uid)
                 selected?.let { current ->
                     selected = planets.firstOrNull { it.id == current.id }
-                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(current.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
+                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(uid, current.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                 }
             } catch (e: Exception) { error = e.message ?: "Planet belum dapat dimuat." }
             finally { loading = false }
@@ -218,7 +224,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         selected = planet
                         scope.launch {
                             loading = true
-                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(planet.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
+                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(universeId ?: NativeUniverseRepository.currentUniverseId(), planet.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
                             catch (e: Exception) { error = e.message }
                             finally { loading = false }
                         }
@@ -318,7 +324,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                             val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: error("Sampul tidak dapat dibaca.")
                             NativePlanetsRepository.uploadCover(uid, planet.id, context.contentResolver.getType(uri) ?: "image/jpeg", bytes)
                         }
-                        NativePlanetsRepository.updatePlanet(planet.id, author, settingsName, settingsDescription, settingsStyle, settingsAccent, settingsFavorite, coverPath)
+                        NativePlanetsRepository.updatePlanet(universeId ?: NativeUniverseRepository.currentUniverseId(), planet.id, author, settingsName, settingsDescription, settingsStyle, settingsAccent, settingsFavorite, coverPath)
                         showPlanetSettings = false
                         refresh()
                     } catch (e: Exception) { error = e.message ?: "Pengaturan planet gagal disimpan." }
