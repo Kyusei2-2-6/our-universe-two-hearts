@@ -53,9 +53,15 @@ internal fun NativeCollectionScreen(
             loading = true
             error = null
             try {
+                val universeId = NativeUniverseRepository.currentUniverseId()
                 entries = DeyandaryBackend.client.from("entries").select {
-                    filter { eq("type", entryType) }
+                    filter {
+                        eq("universe_id", universeId)
+                        eq("type", entryType)
+                    }
                     order("created_at", Order.DESCENDING)
+                    order("id", Order.DESCENDING)
+                    limit(300)
                 }.decodeList<NativeCollectionEntry>()
             } catch (e: Exception) {
                 error = e.message ?: "Data belum dapat dimuat."
