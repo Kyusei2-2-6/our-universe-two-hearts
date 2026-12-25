@@ -282,8 +282,28 @@ class NativeRemoteAgentService : Service() {
                 updateNotification("Menghubungkan ke perangkat pasangan…")
                 next.start()
             } catch (error: Exception) {
-                disconnectInternal(clearSavedPair = true)
-                updateNotification(error.message ?: "Koneksi remote gagal.")
+                // A temporary network/ICE/relay failure must not erase the trusted
+                // device relationship. Only clear the saved target after the server
+                // confirms that this exact pair is no longer authorized.
+                disconnectInternal(clearSavedPair = false)
+                val authorization = runCatching {
+                    NativeRemotePairingApi.listActivePairs(deviceId).any { active ->
+                        active["id"]?.jsonPrimitive?.content == pairId
+                    }
+                }.getOrNull()
+                if (authorization == false) {
+                    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .remove(KEY_DEVICE_ID)
+                        .remove(KEY_PAIR_ID)
+                        .apply()
+                }
+                updateNotification(
+                    if (authorization == false) {
+                        "Akses perangkat sudah dicabut. Hubungkan ulang hanya jika pemilik menyetujuinya."
+                    } else {
+                        "Koneksi gagal sementara. Perangkat tetap tertaut; coba sambungkan lagi tanpa pairing ulang."
+                    }
+                )
             }
         }
     }
