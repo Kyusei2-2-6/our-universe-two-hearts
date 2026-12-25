@@ -238,7 +238,7 @@ internal fun NativeRemotePairingCard() {
                 Text("PAIRING DUA HP", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                 Text("Hubungkan perangkat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Mulai dari salah satu HP, lalu setujui permintaan di HP pasangan. Deyandary menyiapkan kunci dan koneksi secara otomatis.",
+                    "Setelah perangkat tertaut, mulai koneksi dari kedua HP. Koneksi baru dianggap siap saat status berubah menjadi Koneksi P2P aktif.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
@@ -331,7 +331,20 @@ internal fun NativeRemotePairingCard() {
                 }
             }
             connectionState?.let { state ->
-                Text(state, color = if (state.contains("Terhubung")) Aqua else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                val active = state.startsWith("Koneksi P2P aktif")
+                Text(
+                    if (active) "TERHUBUNG" else "STATUS KONEKSI",
+                    color = if (active) Aqua else Violet,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(state, color = if (active) Aqua else Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                if (!active && state != "Agent aktif · tidak ada koneksi remote" && state != "Agent nonaktif") {
+                    Text(
+                        "Live Screen masih terkunci sampai koneksi P2P aktif. Periksa status ini pada kedua HP.",
+                        color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                    )
+                }
             }
             if (NativeRemoteAgentService.isRunning && connectionState != "Agent aktif · tidak ada koneksi remote") {
                 OutlinedButton(
@@ -368,7 +381,7 @@ internal fun NativeRemotePairingCard() {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Perbarui status perangkat", color = Violet, fontSize = 10.sp) }
             Text(
-                "Koneksi P2P DataChannel memakai enkripsi sesi dan signaling terautentikasi. Live screen, transfer file, dan remote control masih tahap berikutnya.",
+                "Setelah status P2P aktif, buka LIVE SCREEN. Di HP yang layarnya ingin dibagikan, tekan Bagikan layar HP ini dan setujui dialog Android. Remote control memerlukan izin Accessibility serta persetujuan sesi dari pemilik HP.",
                 color = Muted, fontSize = 9.sp, lineHeight = 14.sp
             )
         }
