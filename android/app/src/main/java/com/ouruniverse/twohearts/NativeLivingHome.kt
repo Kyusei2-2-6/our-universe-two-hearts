@@ -67,11 +67,11 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
             auth.sessionStatus.first { it !is SessionStatus.Initializing }
             var result: Pair<NativeUniverse, List<NativeUniverseMember>>? = null
             var lastError: Exception? = null
-            repeat(3) { attempt ->
+            for (attempt in 0..2) {
                 try {
                     result = NativeUniverseRepository.getMyUniverse()
                     lastError = null
-                    return@repeat
+                    break
                 } catch (e: Exception) {
                     lastError = e
                     if (attempt < 2) delay(700L * (attempt + 1))
