@@ -204,6 +204,10 @@ internal fun NativeRemotePairingCard() {
             errorMessage = null
             try {
                 NativeRemoteAgentService.connect(context, own.id, pairId)
+                // The service consumes the encrypted ephemeral key exactly once.
+                // Remove the in-memory copy too, preventing a second tap from
+                // presenting the same transcript as a fresh transport session.
+                ephemeralKeys.remove(sessionId)
                 connectionState = "Layanan foreground sedang menyiapkan koneksi aman…"
                 message = "Koneksi dijalankan oleh agent native dan dapat bertahan saat halaman ditutup."
             } catch (e: Exception) {
