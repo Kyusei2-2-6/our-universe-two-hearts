@@ -161,14 +161,22 @@ private object NativeCapsuleRepository {
         }
     }
 
-    suspend fun readSecret(capsuleId: String): NativeCapsuleSecret? =
+    suspend fun readSecret(universeId: String, capsuleId: String): NativeCapsuleSecret? =
         DeyandaryBackend.client.from("bond_capsule_secrets").select {
-            filter { eq("capsule_id", capsuleId) }
+            filter {
+                eq("universe_id", universeId)
+                eq("capsule_id", capsuleId)
+            }
+            limit(1)
         }.decodeList<NativeCapsuleSecret>().firstOrNull()
 
-    suspend fun delete(capsuleId: String, userId: String) {
+    suspend fun delete(universeId: String, capsuleId: String, userId: String) {
         DeyandaryBackend.client.from("bond_capsules").delete {
-            filter { eq("id", capsuleId); eq("created_by", userId) }
+            filter {
+                eq("universe_id", universeId)
+                eq("id", capsuleId)
+                eq("created_by", userId)
+            }
         }
     }
 }
@@ -376,7 +384,7 @@ internal fun NativeSecretRoomScreen(onBack: () -> Unit) {
                 if (openedBody == null) TextButton(onClick = {
                     scope.launch {
                         try {
-                            val secret = NativeCapsuleRepository.readSecret(capsule.id) ?: error("Isi belum tersedia. Pastikan waktu buka sudah tiba.")
+                            val secret = NativeCapsuleRepository.readSecret(universeId ?: error("Universe aktif tidak ditemukan."), capsule.id) ?: error("Isi belum tersedia. Pastikan waktu buka sudah tiba.")
                             openedBody = if (secret.password_protected) {
                                 NativeCapsuleCrypto.decrypt(secret.encrypted_payload ?: error("Data enkripsi tidak lengkap."), passwordDraft)
                             } else {
@@ -403,7 +411,7 @@ internal fun NativeSecretRoomScreen(onBack: () -> Unit) {
                     scope.launch {
                         saving = true
                         try {
-                            NativeCapsuleRepository.delete(capsule.id, uid)
+                            NativeCapsuleRepository.delete(universeId ?: error("Universe aktif tidak ditemukan."), capsule.id, uid)
                             capsules = capsules.filterNot { it.id == capsule.id }
                             deleting = null
                         } catch (e: Exception) { error = e.message ?: "Kapsul gagal dihapus." }
