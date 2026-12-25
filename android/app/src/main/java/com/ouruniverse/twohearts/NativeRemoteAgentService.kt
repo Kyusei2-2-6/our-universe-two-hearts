@@ -315,7 +315,7 @@ class NativeRemoteAgentService : Service() {
                 }
                 "active" -> {
                     val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
-                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                    if (latestSession[ownSignatureField]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content == null) {
                         val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
@@ -333,7 +333,7 @@ class NativeRemoteAgentService : Service() {
                 }
                 "awaiting_proofs" -> {
                     val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
-                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                    if (latestSession[ownSignatureField]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content == null) {
                         val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
