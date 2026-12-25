@@ -688,7 +688,10 @@ private fun NativeRemoteScreenShareCard() {
                     Text(if (isSharing) "Hentikan berbagi layar HP ini" else "Bagikan layar HP ini")
                 }
             } else {
-                Text("Sambungkan kedua HP terlebih dahulu untuk mengaktifkan live screen.", color = Muted, fontSize = 10.sp)
+                Text(
+                    "Belum siap: koneksi P2P belum aktif. Pada kedua HP, buka PERANGKAT TERTAUT lalu tekan Sambungkan. Tunggu sampai status Koneksi P2P aktif; setelah itu tombol berbagi layar muncul di HP yang akan dibagikan.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
             error?.let { Text(it, color = Rose, fontSize = 9.sp, lineHeight = 14.sp) }
         }
