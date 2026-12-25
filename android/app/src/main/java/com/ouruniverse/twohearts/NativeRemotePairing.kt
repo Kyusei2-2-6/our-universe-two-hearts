@@ -195,10 +195,6 @@ internal fun NativeRemotePairingCard() {
         val own = ownDevice ?: run { errorMessage = "Perangkat ini belum terdaftar."; return }
         val pairId = pair["id"]?.jsonPrimitive?.content ?: return
         val sessionId = pair["session_id"]?.jsonPrimitive?.content.orEmpty()
-        if (!ephemeralKeys.containsKey(sessionId)) {
-            errorMessage = "Kunci sesi aman belum tersedia. Buka ulang pairing di kedua HP."
-            return
-        }
         scope.launch {
             busyId = pairId
             errorMessage = null
@@ -301,7 +297,8 @@ internal fun NativeRemotePairingCard() {
                     val sessionId = pair["session_id"]?.jsonPrimitive?.content.orEmpty()
                     val peerInfo = pair["peer_device"]?.jsonObject
                     val peerName = peerInfo?.get("device_name")?.jsonPrimitive?.content ?: "HP pasangan"
-                    val canConnect = ephemeralKeys.containsKey(sessionId)
+                    // Fresh transport transcripts replace reuse of the original pairing key.
+                    val canConnect = true
                     Row(
                         modifier = Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(11.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -329,7 +326,7 @@ internal fun NativeRemotePairingCard() {
                         color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                     )
                     if (!canConnect) {
-                        Text("Kunci sesi sementara tidak tersedia. Ulangi pairing pada kedua HP sebelum membuat koneksi.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                        Text("Koneksi memakai sesi aman baru. Agent Remote Access perlu aktif di kedua HP agar negosiasi selesai.", color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
                     }
                 }
             }
