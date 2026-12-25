@@ -15,6 +15,8 @@ declare
   v_initiator public.remote_device_enrollments%rowtype;
   v_target public.remote_device_enrollments%rowtype;
   v_pair_first boolean;
+  v_initiator_member boolean;
+  v_target_member boolean;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'service role required';
@@ -56,6 +58,20 @@ begin
   where id = v_session.target_device_id
   for update;
 
+  -- Lock membership rows too: a concurrent leave/remove operation must
+  -- finish before this transaction decides whether both users are members.
+  perform 1 from public.universe_members
+  where universe_id = v_session.universe_id
+    and user_id = v_session.initiator_user_id
+  for key share;
+  v_initiator_member := found;
+
+  perform 1 from public.universe_members
+  where universe_id = v_session.universe_id
+    and user_id = v_session.target_user_id
+  for key share;
+  v_target_member := found;
+
   if v_initiator.id is null or v_target.id is null
      or v_initiator.user_id <> v_session.initiator_user_id
      or v_target.user_id <> v_session.target_user_id
@@ -63,16 +79,8 @@ begin
      or v_target.universe_id <> v_session.universe_id
      or v_initiator.state <> 'pending'
      or v_target.state <> 'pending'
-     or not exists (
-       select 1 from public.universe_members
-       where universe_id = v_session.universe_id
-         and user_id = v_session.initiator_user_id
-     )
-     or not exists (
-       select 1 from public.universe_members
-       where universe_id = v_session.universe_id
-         and user_id = v_session.target_user_id
-     ) then
+     or not v_initiator_member
+     or not v_target_member then
     update public.remote_device_pairing_sessions
       set state = 'revoked', updated_at = now()
       where id = v_session.id;
