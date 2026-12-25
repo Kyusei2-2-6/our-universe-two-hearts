@@ -467,11 +467,14 @@ class NativeRemoteAgentService : Service() {
                         .remove(KEY_PAIR_ID)
                         .apply()
                 }
+                // Expose only the exception class: never tokens, keys, response
+                // bodies, or server internals in a user-visible notification.
+                val failureType = error.javaClass.simpleName.take(32).ifBlank { "Error" }
                 updateNotification(
                     if (authorization == false) {
                         "Akses perangkat sudah dicabut. Hubungkan ulang hanya jika pemilik menyetujuinya."
                     } else {
-                        "Koneksi gagal sementara. Perangkat tetap tertaut; mencoba sesi aman baru."
+                        "Negosiasi gagal ($failureType). Pairing tetap tepercaya; mencoba ulang."
                     }
                 )
                 // Handshake, signaling, or temporary network failures can happen
