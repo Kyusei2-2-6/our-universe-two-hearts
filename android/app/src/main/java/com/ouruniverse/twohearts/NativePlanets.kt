@@ -182,7 +182,7 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                 planets = NativePlanetsRepository.planets(uid)
                 selected?.let { current ->
                     selected = planets.firstOrNull { it.id == current.id }
-                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(uid, current.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
+                    if (selected != null) { posts = NativePlanetsRepository.entries(uid, current.id); stories = NativePlanetsRepository.stories(uid, current.id); planetAttachments = NativeAttachmentsRepository.forFeed(uid) }
                 }
             } catch (e: Exception) { error = e.message ?: "Planet belum dapat dimuat." }
             finally { loading = false }
@@ -224,7 +224,12 @@ internal fun NativePlanetsScreen(onBack: () -> Unit) {
                         selected = planet
                         scope.launch {
                             loading = true
-                            try { val uid = universeId ?: NativeUniverseRepository.currentUniverseId(); posts = NativePlanetsRepository.entries(uid, planet.id); stories = NativePlanetsRepository.stories(universeId ?: NativeUniverseRepository.currentUniverseId(), planet.id); planetAttachments = NativeAttachmentsRepository.forFeed() }
+                            try {
+                                val uid = universeId ?: NativeUniverseRepository.currentUniverseId()
+                                posts = NativePlanetsRepository.entries(uid, planet.id)
+                                stories = NativePlanetsRepository.stories(uid, planet.id)
+                                planetAttachments = NativeAttachmentsRepository.forFeed(uid)
+                            }
                             catch (e: Exception) { error = e.message }
                             finally { loading = false }
                         }
