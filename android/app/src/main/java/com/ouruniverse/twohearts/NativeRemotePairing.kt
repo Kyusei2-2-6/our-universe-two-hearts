@@ -68,9 +68,15 @@ internal fun NativeRemotePairingCard() {
                 val userId = authenticated.session.user?.id ?: kotlin.error("Akun tidak ditemukan.")
                 val identity = NativeDeviceIdentity.getOrCreate()
                 devices = NativeRemoteDeviceRegistry.listUniverseDevices()
-                ownDevice = devices.firstOrNull {
+                var currentDevice = devices.firstOrNull {
                     it.user_id == userId && it.key_fingerprint == identity.fingerprint && it.state == "pending"
                 }
+                if (currentDevice == null) {
+                    NativeRemoteDeviceRegistry.registerThisDevice()
+                    devices = NativeRemoteDeviceRegistry.listUniverseDevices()
+                    currentDevice = devices.firstOrNull { it.user_id == userId && it.key_fingerprint == identity.fingerprint && it.state == "pending" }
+                }
+                ownDevice = currentDevice
                 val own = ownDevice
                 pending = if (own != null) NativeRemotePairingApi.listPending(own.id) else emptyList()
                 activePairs = if (own != null) NativeRemotePairingApi.listActivePairs(own.id) else emptyList()
@@ -232,14 +238,14 @@ internal fun NativeRemotePairingCard() {
                 Text("PAIRING DUA HP", color = Violet, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                 Text("Hubungkan perangkat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Satu perangkat memulai, perangkat pasangan harus menerima. Keduanya menandatangani bukti dari kunci privat masing-masing.",
+                    "Mulai dari salah satu HP, lalu setujui permintaan di HP pasangan. Deyandary menyiapkan kunci dan koneksi secara otomatis.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
             }
 
             if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Violet, strokeWidth = 2.dp)
             if (ownDevice == null) {
-                Text("Daftarkan HP ini terlebih dahulu sebelum membuat pairing.", color = Muted, fontSize = 11.sp)
+                Text("Menyiapkan identitas HP ini secara otomatis…", color = Muted, fontSize = 11.sp)
             } else {
                 devices.filter { it.user_id != ownDevice?.user_id && it.state == "pending" }.forEach { target ->
                     Row(
@@ -359,7 +365,7 @@ internal fun NativeRemotePairingCard() {
                 onClick = { refresh() },
                 enabled = !loading && busyId == null,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Muat ulang perangkat & permintaan", color = Violet, fontSize = 10.sp) }
+            ) { Text("Perbarui status perangkat", color = Violet, fontSize = 10.sp) }
             Text(
                 "Koneksi P2P DataChannel memakai enkripsi sesi dan signaling terautentikasi. Live screen, transfer file, dan remote control masih tahap berikutnya.",
                 color = Muted, fontSize = 9.sp, lineHeight = 14.sp
