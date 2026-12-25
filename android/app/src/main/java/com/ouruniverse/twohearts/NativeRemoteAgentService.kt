@@ -265,20 +265,53 @@ class NativeRemoteAgentService : Service() {
         if (publishedKey != null && ephemeral == null) {
             error("Kunci sementara sesi ini tidak tersedia. Tunggu sesi kedaluwarsa lalu coba lagi.")
         }
-        if (publishedKey == null) {
+        if (publishedKey == null && ephemeral == null) {
             ephemeral = NativeRemoteSessionCrypto.createEphemeralKeyPair()
             NativeRemoteEphemeralStore.save(this, sessionId, ephemeral)
-            NativeRemotePairingApi.publishTransportEphemeral(
-                sessionId, deviceId, NativeRemoteSessionCrypto.encodePublicKey(ephemeral.public)
-            )
         }
         val localEphemeral = ephemeral ?: error("Kunci sementara lokal tidak tersedia.")
+        val encodedLocalPublicKey = NativeRemoteSessionCrypto.encodePublicKey(localEphemeral.public)
+        var keyPublishAttempts = 0
+        var lastKeyPublishAt = 0L
+        var lastKeyPublishError: Exception? = null
+
+        suspend fun publishOwnEphemeralKey() {
+            keyPublishAttempts += 1
+            lastKeyPublishAt = SystemClock.elapsedRealtime()
+            runCatching {
+                NativeRemotePairingApi.publishTransportEphemeral(
+                    sessionId, deviceId, encodedLocalPublicKey
+                )
+            }.onFailure { error ->
+                lastKeyPublishError = error as? Exception
+                    ?: IllegalStateException("Publikasi kunci sesi gagal.")
+            }
+        }
+
+        if (publishedKey == null) publishOwnEphemeralKey()
 
         repeat(150) {
             val latestSession = NativeRemotePairingApi.transportStatus(sessionId)
             val state = latestSession["state"]?.jsonPrimitive?.content
             when (state) {
                 "expired", "revoked" -> error("Negosiasi sesi aman kedaluwarsa atau dicabut.")
+                "awaiting_keys" -> {
+                    // A transient request failure must not strand a trusted pair in
+                    // awaiting_keys forever. Retry the exact same persisted public key;
+                    // never generate a replacement key for an existing transport.
+                    val serverHasOwnKey = latestSession[ownKeyField]?.jsonPrimitive?.content != null
+                    val retryDue = SystemClock.elapsedRealtime() - lastKeyPublishAt >= TRANSPORT_KEY_PUBLISH_RETRY_MS
+                    if (!serverHasOwnKey && retryDue && keyPublishAttempts < MAX_TRANSPORT_KEY_PUBLISH_ATTEMPTS) {
+                        publishOwnEphemeralKey()
+                    }
+                    if (!serverHasOwnKey &&
+                        keyPublishAttempts >= MAX_TRANSPORT_KEY_PUBLISH_ATTEMPTS &&
+                        SystemClock.elapsedRealtime() - lastKeyPublishAt >= TRANSPORT_KEY_PUBLISH_RETRY_MS
+                    ) {
+                        throw (lastKeyPublishError
+                            ?: IllegalStateException("Server belum menerima kunci sesi dari HP ini."))
+                    }
+                }
                 "active" -> {
                     val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
                     if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
@@ -898,6 +931,8 @@ class NativeRemoteAgentService : Service() {
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
         private const val RECONNECT_MAX_DELAY_MS = 8_000L
         private const val DISCONNECTED_GRACE_PERIOD_MS = 8_000L
+        private const val TRANSPORT_KEY_PUBLISH_RETRY_MS = 8_000L
+        private const val MAX_TRANSPORT_KEY_PUBLISH_ATTEMPTS = 6
 
         @Volatile
         var isRunning: Boolean = false
