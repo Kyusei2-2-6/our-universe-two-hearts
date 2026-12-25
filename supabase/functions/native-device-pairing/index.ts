@@ -349,7 +349,7 @@ Deno.serve(async request => {
       const deviceId = String(body.device_id || '');
       const { data: device, error: deviceError } = await admin.from('remote_device_enrollments').select('id,user_id,state').eq('id', deviceId).eq('user_id', user.id).maybeSingle();
       if (deviceError || !device || device.state !== 'pending') return json({ error: 'Perangkat tidak ditemukan atau dicabut.' }, 403);
-      const { data, error } = await admin.from('remote_device_transport_sessions').select('*').eq('target_device_id', deviceId).in('state', ['awaiting_keys', 'awaiting_proofs']).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(5);
+      const { data, error } = await admin.from('remote_device_transport_sessions').select('*').or(`initiator_device_id.eq.${deviceId},target_device_id.eq.${deviceId}`).in('state', ['awaiting_keys', 'awaiting_proofs']).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(5);
       failIf(error);
       return json({ sessions: data || [] });
     }
