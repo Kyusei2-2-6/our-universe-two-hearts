@@ -42,7 +42,7 @@ private data class NativeGameMessage(
 
 private data class NativeSnakesState(
     val gameId: String? = null, val players: List<String> = emptyList(),
-    val phase: String? = null, val ready: Map<String, Boolean> = emptyMap(),
+    val phase: String? = null, val ready: Map<String, Boolean> = emptyMap(), val luck: Map<String, Int> = emptyMap(),
     val board: Map<Int, Int> = emptyMap(), val positions: Map<String, Int> = emptyMap(),
     val turn: String? = null, val seq: Int = 0, val winner: String? = null,
     val lastRoll: Int? = null
