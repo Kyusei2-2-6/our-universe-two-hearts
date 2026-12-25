@@ -39,8 +39,19 @@ object AppUpdater {
 
                 val json = connection.inputStream.bufferedReader().use { it.readText() }
                 val data = JSONObject(json)
-                val apkUrl = data.getString("apkUrl")
-                val sha256 = data.getString("sha256").lowercase()
+                // Prefer a device-specific APK; old manifests remain supported.
+                val preferredAbi = Build.SUPPORTED_ABIS.firstOrNull {
+                    it == "arm64-v8a" || it == "armeabi-v7a"
+                }
+                val abiSuffix = when (preferredAbi) {
+                    "arm64-v8a" -> "Arm64"
+                    "armeabi-v7a" -> "Arm32"
+                    else -> null
+                }
+                val selectedUrl = abiSuffix?.let { data.optString("apkUrl" + it).takeIf { value -> value.isNotBlank() } }
+                val selectedSha = abiSuffix?.let { data.optString("sha256" + it).takeIf { value -> value.isNotBlank() } }
+                val apkUrl = selectedUrl ?: data.getString("apkUrl")
+                val sha256 = (selectedSha ?: data.getString("sha256")).lowercase()
 
                 if (!apkUrl.startsWith(APK_BASE_URL) ||
                     !sha256.matches(Regex("[a-f0-9]{64}"))
