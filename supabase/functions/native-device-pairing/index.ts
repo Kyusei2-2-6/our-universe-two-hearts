@@ -97,69 +97,21 @@ async function finalizeIfComplete(admin: any, session: any) {
   if (session.state === 'paired') return session;
   if (session.state !== 'awaiting_proofs' || !session.initiator_signature || !session.target_signature) return session;
 
-  // Membership and enrollment can change during the five-minute handshake.
-  // Revalidate both trusted device identities immediately before committing the pair.
-  const deviceIds = [session.initiator_device_id, session.target_device_id];
-  const userIds = [session.initiator_user_id, session.target_user_id];
-  const [devicesResult, membershipsResult] = await Promise.all([
-    admin.from('remote_device_enrollments')
-      .select('id,user_id,universe_id,state')
-      .in('id', deviceIds),
-    admin.from('universe_members')
-      .select('user_id')
-      .eq('universe_id', session.universe_id)
-      .in('user_id', userIds)
-  ]);
-  failIf(devicesResult.error);
-  failIf(membershipsResult.error);
-  const devices = devicesResult.data || [];
-  const memberships = new Set((membershipsResult.data || []).map((row: any) => row.user_id));
-  const deviceById = new Map(devices.map((device: any) => [device.id, device]));
-  const initiator = deviceById.get(session.initiator_device_id);
-  const target = deviceById.get(session.target_device_id);
-  const stillAuthorized =
-    devices.length === 2 &&
-    initiator?.user_id === session.initiator_user_id &&
-    target?.user_id === session.target_user_id &&
-    initiator?.universe_id === session.universe_id &&
-    target?.universe_id === session.universe_id &&
-    initiator?.state === 'pending' &&
-    target?.state === 'pending' &&
-    memberships.has(session.initiator_user_id) &&
-    memberships.has(session.target_user_id);
+  // The database function locks the session and both enrollments, then checks
+  // current Universe membership and writes the active pair in one transaction.
+  const { data: finalized, error: finalizeError } = await admin.rpc(
+    'finalize_native_device_pairing',
+    { p_session_id: session.id }
+  );
+  failIf(finalizeError);
 
-  if (!stillAuthorized) {
-    const { error: revokeError } = await admin.from('remote_device_pairing_sessions')
-      .update({ state: 'revoked' })
-      .eq('id', session.id)
-      .eq('state', 'awaiting_proofs');
-    failIf(revokeError);
-    return { ...session, state: 'revoked' };
-  }
-
-  const first = session.initiator_device_id < session.target_device_id;
-  const pair = {
-    universe_id: session.universe_id,
-    device_a_id: first ? session.initiator_device_id : session.target_device_id,
-    device_b_id: first ? session.target_device_id : session.initiator_device_id,
-    user_a_id: first ? session.initiator_user_id : session.target_user_id,
-    user_b_id: first ? session.target_user_id : session.initiator_user_id,
-    session_id: session.id,
-    state: 'active',
-    paired_at: new Date().toISOString(),
-    revoked_at: null
-  };
-  const { error: pairError } = await admin.from('remote_device_pairs')
-    .upsert(pair, { onConflict: 'device_a_id,device_b_id' });
-  failIf(pairError);
-  const { error: stateError } = await admin.from('remote_device_pairing_sessions')
-    .update({ state: 'paired', paired_at: new Date().toISOString() })
-    .eq('id', session.id).eq('state', 'awaiting_proofs');
-  failIf(stateError);
-  const { data: completed, error: readError } = await admin.from('remote_device_pairing_sessions')
+  const { data: latest, error: readError } = await admin.from('remote_device_pairing_sessions')
     .select('*').eq('id', session.id).single();
   failIf(readError);
-  return completed;
+  if (finalized === false && latest.state === 'awaiting_proofs') {
+    throw new Error('Pairing belum dapat difinalisasi. Periksa kembali status kedua perangkat.');
+  }
+  return latest;
 }
 
 Deno.serve(async request => {
