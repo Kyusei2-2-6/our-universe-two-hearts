@@ -435,13 +435,12 @@ class NativeRemoteAgentService : Service() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deviceId = prefs.getString(KEY_DEVICE_ID, null)
         val pairId = prefs.getString(KEY_PAIR_ID, null)
-        updateNotification(
-            if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
-                "Perangkat tepercaya tersimpan · sesi aman baru diperlukan"
-            } else {
-                "Agent aktif · belum ada perangkat tertaut"
-            }
-        )
+        if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
+            updateNotification("Perangkat tepercaya ditemukan · negosiasi sesi aman baru…")
+            connectInternal(deviceId, pairId)
+        } else {
+            updateNotification("Agent aktif · belum ada perangkat tertaut")
+        }
     }
 
     private fun saveConnection(deviceId: String, pairId: String) {
