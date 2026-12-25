@@ -189,9 +189,9 @@ class NativeRemoteAgentService : Service() {
                 }
             }
             ACTION_START -> {
-                startForegroundAgent("Memulihkan perangkat tepercaya…")
+                startForegroundAgent("Perangkat tepercaya tersimpan · menyiapkan sesi aman baru")
                 isRunning = true
-                restoreSavedConnection()
+                showSavedPairReadyForFreshSession()
                 return START_STICKY
             }
             else -> {
@@ -200,7 +200,7 @@ class NativeRemoteAgentService : Service() {
                 }
                 startForegroundAgent(connectionStatus)
                 isRunning = true
-                if (intent == null) restoreSavedConnection()
+                if (intent == null) showSavedPairReadyForFreshSession()
                 return START_STICKY
             }
         }
@@ -318,13 +318,23 @@ class NativeRemoteAgentService : Service() {
         }
     }
 
-    private fun restoreSavedConnection() {
+    /**
+     * A saved trusted pair is durable identity state, not a reusable transport session.
+     * Reusing its old pairing transcript would reset the secure-channel sequence space
+     * after process death. Until the fresh transport-session handshake is available,
+     * keep the trust record but do not silently rebuild a channel from stale keys.
+     */
+    private fun showSavedPairReadyForFreshSession() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deviceId = prefs.getString(KEY_DEVICE_ID, null)
         val pairId = prefs.getString(KEY_PAIR_ID, null)
-        if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
-            connectInternal(deviceId, pairId)
-        }
+        updateNotification(
+            if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
+                "Perangkat tepercaya tersimpan · sesi aman baru diperlukan"
+            } else {
+                "Agent aktif · belum ada perangkat tertaut"
+            }
+        )
     }
 
     private fun saveConnection(deviceId: String, pairId: String) {
