@@ -64,6 +64,8 @@ class NativeRemoteAgentService : Service() {
     @Volatile private var coordinator: NativeRemoteConnectionCoordinator? = null
     @Volatile private var fileTransfer: NativeRemoteFileTransferProtocol? = null
     @Volatile private var connectJob: Job? = null
+    @Volatile private var reconnectJob: Job? = null
+    @Volatile private var reconnectAttempts: Int = 0
     @Volatile private var mediaProjection: MediaProjection? = null
     @Volatile private var virtualDisplay: VirtualDisplay? = null
     @Volatile private var imageReader: ImageReader? = null
@@ -147,6 +149,8 @@ class NativeRemoteAgentService : Service() {
                 return START_STICKY
             }
             ACTION_STOP -> {
+                reconnectJob?.cancel()
+                reconnectJob = null
                 stopScreenCaptureInternal()
                 // Stopping the foreground agent is not the same as forgetting a trusted device.
                 // Keep the verified pair so the next explicit agent start can restore it safely.
@@ -158,6 +162,9 @@ class NativeRemoteAgentService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_DISCONNECT -> {
+                reconnectJob?.cancel()
+                reconnectJob = null
+                reconnectAttempts = 0
                 stopScreenCaptureInternal()
                 // A temporary disconnect closes only the live session. Pair revocation is
                 // a separate, explicit security action handled by the pairing UI.
@@ -376,6 +383,17 @@ class NativeRemoteAgentService : Service() {
                                 else -> "Menyiapkan jalur jaringan…"
                             }
                             updateNotification(text)
+                            when (state) {
+                                org.webrtc.PeerConnection.IceConnectionState.CONNECTED,
+                                org.webrtc.PeerConnection.IceConnectionState.COMPLETED -> {
+                                    reconnectJob?.cancel()
+                                    reconnectJob = null
+                                    reconnectAttempts = 0
+                                }
+                                org.webrtc.PeerConnection.IceConnectionState.DISCONNECTED ->
+                                    scheduleTrustedReconnect(deviceId, pairId, DISCONNECTED_GRACE_PERIOD_MS)
+                                else -> Unit
+                            }
                         }
 
                         override fun onMessage(plaintext: ByteArray) {
@@ -389,6 +407,7 @@ class NativeRemoteAgentService : Service() {
                             if (fileTransfer === transferBridge) fileTransfer = null
                             if (activeFileTransfer === transferBridge) activeFileTransfer = null
                             updateNotification("Remote Access gagal: ${message.take(100)}")
+                            scheduleTrustedReconnect(deviceId, pairId)
                         }
                     }
                 )
@@ -423,6 +442,53 @@ class NativeRemoteAgentService : Service() {
                     }
                 )
             }
+        }
+    }
+
+    /**
+     * Retry an already trusted pair only. Each attempt negotiates fresh ephemeral
+     * keys and a fresh server-approved transport session; no old channel key or
+     * sequence state is reused. Attempts are bounded to protect battery and data.
+     */
+    private fun scheduleTrustedReconnect(
+        deviceId: String,
+        pairId: String,
+        gracePeriodMs: Long = 0L
+    ) {
+        if (!isRunning || reconnectJob?.isActive == true) return
+        if (reconnectAttempts >= MAX_TRUSTED_RECONNECT_ATTEMPTS) {
+            updateNotification("Koneksi belum pulih · perangkat tetap tepercaya; sambungkan ulang secara manual.")
+            return
+        }
+        reconnectAttempts += 1
+        val attempt = reconnectAttempts
+        val backoffMs = (RECONNECT_BASE_DELAY_MS shl (attempt - 1)).coerceAtMost(RECONNECT_MAX_DELAY_MS)
+        reconnectJob = serviceScope.launch {
+            delay(gracePeriodMs + backoffMs)
+            if (!isRunning) return@launch
+            val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_DEVICE_ID, null) != deviceId ||
+                prefs.getString(KEY_PAIR_ID, null) != pairId
+            ) return@launch
+
+            val stillTrusted = runCatching {
+                NativeRemotePairingApi.listActivePairs(deviceId).any { active ->
+                    active["id"]?.jsonPrimitive?.content == pairId
+                }
+            }.getOrNull()
+            if (stillTrusted == false) {
+                prefs.edit().remove(KEY_DEVICE_ID).remove(KEY_PAIR_ID).apply()
+                reconnectAttempts = 0
+                updateNotification("Akses perangkat sudah dicabut. Pairing ulang memerlukan persetujuan pemilik.")
+                return@launch
+            }
+            if (stillTrusted == null) {
+                updateNotification("Jaringan belum tersedia · mencoba kembali dengan aman.")
+                scheduleTrustedReconnect(deviceId, pairId)
+                return@launch
+            }
+            updateNotification("Mencoba sesi aman baru (${attempt}/${MAX_TRUSTED_RECONNECT_ATTEMPTS})…")
+            connectInternal(deviceId, pairId)
         }
     }
 
@@ -818,6 +884,10 @@ class NativeRemoteAgentService : Service() {
         private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
         private const val CONTROL_ACTION_INTERVAL_MS = 40L
         private const val CONSENT_MONITOR_INTERVAL_MS = 1_000L
+        private const val MAX_TRUSTED_RECONNECT_ATTEMPTS = 5
+        private const val RECONNECT_BASE_DELAY_MS = 1_000L
+        private const val RECONNECT_MAX_DELAY_MS = 8_000L
+        private const val DISCONNECTED_GRACE_PERIOD_MS = 8_000L
 
         @Volatile
         var isRunning: Boolean = false
