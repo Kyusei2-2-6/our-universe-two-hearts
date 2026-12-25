@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.LruCache
 
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.serialization.Serializable
@@ -27,9 +28,13 @@ internal data class NativeFeedAttachment(
 internal object NativeAttachmentsRepository {
     private const val BUCKET = "universe-files"
 
-    suspend fun forFeed(): List<NativeFeedAttachment> =
+    suspend fun forFeed(universeId: String): List<NativeFeedAttachment> =
         DeyandaryBackend.client.from("attachments")
-            .select()
+            .select {
+                filter { eq("universe_id", universeId) }
+                order("created_at", Order.DESCENDING)
+                limit(2000)
+            }
             .decodeList<NativeFeedAttachment>()
 
     suspend fun uploadImage(
