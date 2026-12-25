@@ -19,6 +19,8 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -60,7 +62,22 @@ internal fun NativeLivingHomeSummary(onOpenUniverse: () -> Unit, onOpenBond: () 
         loading = true
         failed = false
         try {
-            val result = NativeUniverseRepository.getMyUniverse()
+            val auth = DeyandaryBackend.client.auth
+            // Wait for Supabase Auth to restore its persisted session before querying RLS-protected data.
+            auth.sessionStatus.first { it !is SessionStatus.Initializing }
+            var result: Pair<NativeUniverse, List<NativeUniverseMember>>? = null
+            var lastError: Exception? = null
+            repeat(3) { attempt ->
+                try {
+                    result = NativeUniverseRepository.getMyUniverse()
+                    lastError = null
+                    return@repeat
+                } catch (e: Exception) {
+                    lastError = e
+                    if (attempt < 2) delay(700L * (attempt + 1))
+                }
+            }
+            lastError?.let { throw it }
             universe = result?.first
             members = result?.second?.size ?: 0
             val myId = (DeyandaryBackend.client.auth.sessionStatus.value as? SessionStatus.Authenticated)?.session?.user?.id
