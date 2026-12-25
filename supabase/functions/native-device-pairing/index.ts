@@ -419,6 +419,7 @@ Deno.serve(async request => {
         .update({ state: 'revoked', revoked_at: new Date().toISOString() }).eq('id', pair.id);
       failIf(revokeError);
       await admin.from('remote_device_pairing_sessions').update({ state: 'revoked' }).eq('id', pair.session_id);
+      await admin.from('remote_device_transport_sessions').update({ state: 'revoked' }).eq('pair_id', pair.id).in('state', ['awaiting_keys', 'awaiting_proofs']);
       return json({ revoked: true });
     }
 
