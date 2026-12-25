@@ -484,6 +484,7 @@ class NativeRemoteAgentService : Service() {
             }
             if (stillTrusted == null) {
                 updateNotification("Jaringan belum tersedia · mencoba kembali dengan aman.")
+                reconnectJob = null
                 scheduleTrustedReconnect(deviceId, pairId)
                 return@launch
             }
