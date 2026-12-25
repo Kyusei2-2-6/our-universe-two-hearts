@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -182,7 +183,7 @@ internal object NativeRemotePairingApi {
             "transport_rekey",
             field("id"),
             field("pair_id"),
-            session["prior_transport_session_id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            session["prior_transport_session_id"]?.let { value -> if (value == JsonNull) "" else value.jsonPrimitive.content }.orEmpty(),
             field("universe_id"),
             field("initiator_device_id"),
             field("target_device_id"),
