@@ -53,6 +53,17 @@ android {
         }
     }
 
+    // Produce smaller device-specific APKs plus a universal fallback.
+    // Keep both 64-bit and 32-bit ARM support for older Android phones.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
