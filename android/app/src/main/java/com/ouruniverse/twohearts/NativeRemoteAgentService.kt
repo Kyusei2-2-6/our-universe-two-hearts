@@ -236,11 +236,12 @@ class NativeRemoteAgentService : Service() {
             }
         }
 
-        val sessionId = session["id"]?.jsonPrimitive?.content
+        val currentSession = session ?: error("Negosiasi sesi transport tidak tersedia.")
+        val sessionId = currentSession["id"]?.jsonPrimitive?.content
             ?: error("ID negosiasi transport kosong.")
-        val initiatorDevice = session["initiator_device_id"]?.jsonPrimitive?.content
+        val initiatorDevice = currentSession["initiator_device_id"]?.jsonPrimitive?.content
             ?: error("Identitas pemulai transport tidak tersedia.")
-        val targetDevice = session["target_device_id"]?.jsonPrimitive?.content
+        val targetDevice = currentSession["target_device_id"]?.jsonPrimitive?.content
             ?: error("Identitas tujuan transport tidak tersedia.")
         check(deviceId == initiatorDevice || deviceId == targetDevice) {
             "HP ini bukan bagian dari negosiasi transport."
@@ -253,7 +254,7 @@ class NativeRemoteAgentService : Service() {
 
         val ownKeyField = if (deviceId == initiatorDevice) "initiator_ephemeral_key" else "target_ephemeral_key"
         var ephemeral = NativeRemoteEphemeralStore.load(this, sessionId)
-        val publishedKey = session[ownKeyField]?.jsonPrimitive?.content
+        val publishedKey = currentSession[ownKeyField]?.jsonPrimitive?.content
         if (publishedKey != null && ephemeral == null) {
             error("Kunci sementara sesi ini tidak tersedia. Tunggu sesi kedaluwarsa lalu coba lagi.")
         }
@@ -267,14 +268,14 @@ class NativeRemoteAgentService : Service() {
         val localEphemeral = ephemeral ?: error("Kunci sementara lokal tidak tersedia.")
 
         repeat(150) {
-            session = NativeRemotePairingApi.transportStatus(sessionId)
-            val state = session["state"]?.jsonPrimitive?.content
+            val latestSession = NativeRemotePairingApi.transportStatus(sessionId)
+            val state = latestSession["state"]?.jsonPrimitive?.content
             when (state) {
                 "expired", "revoked" -> error("Negosiasi sesi aman kedaluwarsa atau dicabut.")
                 "active" -> {
                     val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
-                    if (session[ownSignatureField]?.jsonPrimitive?.content == null) {
-                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(session)
+                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
                             NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
@@ -287,12 +288,12 @@ class NativeRemoteAgentService : Service() {
                         prefs.edit().remove(KEY_TRANSPORT_SESSION_ID).apply()
                     }
                     NativeRemoteEphemeralStore.remove(this, sessionId)
-                    return session to localEphemeral
+                    return latestSession to localEphemeral
                 }
                 "awaiting_proofs" -> {
                     val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
-                    if (session[ownSignatureField]?.jsonPrimitive?.content == null) {
-                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(session)
+                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
                             NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
