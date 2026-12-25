@@ -76,10 +76,10 @@ private object NativeSnakesRepository {
     }
 }
 
-private fun nativePickFirst(gameId: String, players: List<String>): String? {
+private fun nativePickFirst(gameId: String, players: List<String>, luck: Map<String, Int>): String? {
     val ordered = players.sorted()
-    if (ordered.isEmpty()) return null
-    val key = gameId + "|" + ordered.joinToString("|")
+    if (ordered.isEmpty() || ordered.any { luck[it] == null }) return null
+    val key = gameId + "|" + ordered.joinToString("|") { "$it:${luck[it]}" }
     var hash = 2166136261L
     key.forEach { ch -> hash = ((hash xor ch.code.toLong()) * 16777619L) and 0xffffffffL }
     return ordered[(hash % ordered.size).toInt()]
@@ -112,10 +112,12 @@ private fun nativeReplaySnakes(rows: List<NativeGameMessage>): NativeSnakesState
                 if (state.phase != "waiting" ||
                     meta["gameId"]?.jsonPrimitive?.contentOrNull != state.gameId ||
                     row.sender_id !in state.players || state.ready[row.sender_id] == true) return@forEach
+                val draw = action["luck"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..100 } ?: return@forEach
                 val ready = state.ready + (row.sender_id to true)
-                val both = state.players.all { ready[it] == true }
-                state = state.copy(ready = ready, phase = if (both) "playing" else "waiting",
-                    turn = if (both) nativePickFirst(state.gameId.orEmpty(), state.players) else null,
+                val luck = state.luck + (row.sender_id to draw)
+                val both = state.players.all { ready[it] == true && luck[it] != null }
+                state = state.copy(ready = ready, luck = luck, phase = if (both) "playing" else "waiting",
+                    turn = if (both) nativePickFirst(state.gameId.orEmpty(), state.players, luck) else null,
                     seq = state.seq + 1)
             }
             "roll" -> {
@@ -267,16 +269,18 @@ internal fun NativeSnakesGameScreen(onBack: () -> Unit) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text("ROOM MENUNGGU", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("Kedua pemain harus menekan SIAP.", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Kedua pemain harus menekan tombol luck sebelum urutan mulai diundi.", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         state.players.forEach { player ->
-                            val ready = state.ready[player] == true
-                            Text("${if (ready) "✓" else "○"}  ${if (player == myId) "Kamu" else "Pasangan"} · ${if (ready) "sudah siap" else "belum siap"}",
-                                color = if (ready) Aqua else Muted, fontSize = 12.sp)
+                            val draw = state.luck[player]
+                            Text("${if (draw != null) "✓" else "○"}  ${if (player == myId) "Kamu" else "Pasangan"} · ${draw?.let { "Angka luck $it" } ?: "belum menekan luck"}",
+                                color = if (draw != null) Aqua else Muted, fontSize = 12.sp)
                         }
-                        Button(onClick = { sendAction(buildJsonObject { put("type", "ready") }, "🎲 Aku siap!") },
-                            enabled = !busy && !isReady, modifier = Modifier.fillMaxWidth(),
+                        Button(onClick = {
+                            val draw = Random.nextInt(1, 101)
+                            sendAction(buildJsonObject { put("type", "ready"); put("luck", draw) }, "🍀 Aku menekan luck: $draw")
+                        }, enabled = !busy && !isReady, modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF51466D))) {
-                            Text(if (isReady) "Kamu sudah SIAP" else "SIAP")
+                            Text(if (isReady) "Luck terkirim · menunggu pasangan" else "🍀 TEKAN LUCK")
                         }
                     }
                 }
