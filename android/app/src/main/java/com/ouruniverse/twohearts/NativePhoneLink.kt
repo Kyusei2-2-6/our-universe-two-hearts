@@ -86,7 +86,7 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
 
         Text("Remote Access", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Fondasi akses dua perangkat yang dijalankan langsung oleh Deyandary. Tidak menggunakan Termux, PM2, ScreenStream, atau browser sebagai mesin remote.",
+            "Tautkan dua HP sekali saja. Setelah disetujui di HP pasangan, Deyandary menyimpan hubungan perangkat dengan aman.",
             color = Muted, fontSize = 12.sp, lineHeight = 18.sp
         )
 
@@ -157,7 +157,6 @@ internal fun NativePhoneLinkScreen(onBack: () -> Unit) {
             }
         }
 
-        NativeRemoteDeviceRegistryCard()
         NativeRemotePairingCard()
         NativeRemoteSharedFolderCard()
         NativeRemoteFileManagerCard()
