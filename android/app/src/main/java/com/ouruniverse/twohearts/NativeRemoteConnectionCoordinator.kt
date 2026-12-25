@@ -37,6 +37,7 @@ internal class NativeRemoteConnectionCoordinator(
     context: Context,
     private val deviceId: String,
     private val pair: JsonObject,
+    private val transportSession: JsonObject,
     private val localEphemeralKeyPair: KeyPair,
     private val listener: Listener
 ) : AutoCloseable {
@@ -57,8 +58,8 @@ internal class NativeRemoteConnectionCoordinator(
 
     private val pairId = pair["id"]?.jsonPrimitive?.contentOrNull
         ?: error("ID pairing aktif tidak tersedia.")
-    private val sessionId = pair["session_id"]?.jsonPrimitive?.contentOrNull
-        ?: error("ID sesi pairing tidak tersedia.")
+    private val sessionId = transportSession["id"]?.jsonPrimitive?.contentOrNull
+        ?: error("ID sesi transport tidak tersedia.")
     private val deviceA = pair["device_a_id"]?.jsonPrimitive?.contentOrNull
         ?: error("Perangkat A tidak tersedia.")
     private val deviceB = pair["device_b_id"]?.jsonPrimitive?.contentOrNull
@@ -106,14 +107,14 @@ internal class NativeRemoteConnectionCoordinator(
         val activePairs = NativeRemotePairingApi.listActivePairs(deviceId)
         check(activePairs.any {
             it["id"]?.jsonPrimitive?.contentOrNull == pairId &&
-                it["session_id"]?.jsonPrimitive?.contentOrNull == sessionId
+                it["active_transport_session_id"]?.jsonPrimitive?.contentOrNull == sessionId
         }) {
             "Pairing sudah tidak aktif atau akses perangkat telah dicabut."
         }
 
-        val session = NativeRemotePairingApi.status(sessionId)
-        check(session["state"]?.jsonPrimitive?.contentOrNull == "paired") {
-            "Verifikasi dua perangkat belum selesai."
+        val session = NativeRemotePairingApi.transportStatus(sessionId)
+        check(session["state"]?.jsonPrimitive?.contentOrNull == "active") {
+            "Verifikasi sesi transport kedua perangkat belum selesai."
         }
         val sessionInitiator = session["initiator_device_id"]?.jsonPrimitive?.contentOrNull
             ?: error("Perangkat pemulai sesi tidak tersedia.")
@@ -133,7 +134,7 @@ internal class NativeRemoteConnectionCoordinator(
         val peerEphemeral = session[peerEphemeralField]?.jsonPrimitive?.contentOrNull
             ?: error("Kunci sementara perangkat pasangan tidak tersedia.")
 
-        val transcript = NativeRemotePairingApi.canonicalTranscript(session)
+        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(session)
         val transcriptHash = MessageDigest.getInstance("SHA-256").digest(transcript)
         val keys = NativeRemoteSessionCrypto.deriveSessionKeys(
             localEphemeralPrivateKey = localEphemeralKeyPair.private,
@@ -237,9 +238,9 @@ internal class NativeRemoteConnectionCoordinator(
                         fail("Akses remote dicabut atau keanggotaan Universe berubah.")
                         return
                     }
-                    val currentSession = NativeRemotePairingApi.status(sessionId)
-                    if (currentSession["state"]?.jsonPrimitive?.contentOrNull != "paired") {
-                        fail("Sesi pairing tidak lagi aktif.")
+                    val currentSession = NativeRemotePairingApi.transportStatus(sessionId)
+                    if (currentSession["state"]?.jsonPrimitive?.contentOrNull != "active") {
+                        fail("Sesi transport tidak lagi aktif.")
                         return
                     }
                     consecutiveAuthorizationFailures = 0
