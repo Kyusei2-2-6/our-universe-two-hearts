@@ -42,11 +42,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 private object NativeCosmicScannerRepository {
     private const val BUCKET = "universe-files"
-    private const val MAX_PHOTO_BYTES = 12 * 1024 * 1024
+    private const val MAX_PHOTO_BYTES = 8 * 1024 * 1024
 
     suspend fun shareMoment(
         universeId: String,
@@ -90,6 +91,46 @@ private object NativeCosmicScannerRepository {
         } finally {
             bytes.fill(0)
         }
+    }
+}
+
+
+/**
+ * Keeps the on-device preview and uploaded copy bounded on low-memory phones.
+ * The original camera capture is temporary and is deleted after this succeeds.
+ */
+private fun optimizeCosmicCapture(cacheDir: File, source: File): Pair<File, Bitmap> {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(source.absolutePath, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Foto tidak dapat dibuka." }
+
+    val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+    var sampleSize = 1
+    while (maxDimension / sampleSize > 1600) sampleSize *= 2
+
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    val bitmap = BitmapFactory.decodeFile(source.absolutePath, options)
+        ?: error("Foto tidak dapat diproses.")
+
+    val optimized = File(cacheDir, "deyandary-cosmic-optimized-${UUID.randomUUID()}.jpg")
+    try {
+        FileOutputStream(optimized).use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
+                "Foto tidak dapat dikompres."
+            }
+            output.flush()
+        }
+        require(optimized.length() in 1..(8L * 1024L * 1024L)) {
+            "Foto hasil kompresi masih terlalu besar."
+        }
+        return optimized to bitmap
+    } catch (error: Exception) {
+        optimized.delete()
+        bitmap.recycle()
+        throw error
     }
 }
 
@@ -153,6 +194,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
         onDispose {
             cameraController.unbind()
             photoFile?.delete()
+            photoBitmap?.recycle()
         }
     }
 
@@ -243,11 +285,14 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
                         override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                             scope.launch {
                                 try {
-                                    val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.absolutePath) }
-                                    if (bitmap == null) error("Foto tidak dapat dibuka.")
+                                    val optimized = withContext(Dispatchers.IO) {
+                                        optimizeCosmicCapture(context.cacheDir, file)
+                                    }
                                     photoFile?.delete()
-                                    photoFile = file
-                                    photoBitmap = bitmap
+                                    file.delete()
+                                    photoFile = optimized.first
+                                    photoBitmap?.recycle()
+                                    photoBitmap = optimized.second
                                     cameraActive = false
                                     infoMessage = "Periksa hasilnya. Foto belum dibagikan."
                                 } catch (_: Exception) {
@@ -275,6 +320,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
                 onClick = {
                     photoFile?.delete()
                     photoFile = null
+                    photoBitmap?.recycle()
                     photoBitmap = null
                     infoMessage = null
                     errorMessage = null
@@ -302,6 +348,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
                             NativeCosmicScannerRepository.shareMoment(space, mine, partner, file, bitmap.width, bitmap.height)
                             file.delete()
                             photoFile = null
+                            photoBitmap?.recycle()
                             photoBitmap = null
                             cameraActive = false
                             infoMessage = "Momen berhasil disimpan dan dibagikan ke Couple Connect."

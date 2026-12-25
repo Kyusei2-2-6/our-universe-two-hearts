@@ -23,6 +23,7 @@ internal object NativeStorageMaintenance {
     private const val TEMP_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
     private val ownedTemporaryPrefixes = listOf(
         "deyandary-cosmic-",
+        "deyandary-cosmic-optimized-",
         "deyandary-preview-"
     )
 
