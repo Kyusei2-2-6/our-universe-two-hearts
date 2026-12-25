@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -117,6 +118,87 @@ internal object NativeRemotePairingApi {
             put("action", "status")
             put("session_id", sessionId)
         }).getValue("session").jsonObject
+
+    /** Starts a fresh transport session for an already trusted pair. */
+    suspend fun beginTransport(pairId: String, deviceId: String): JsonObject =
+        invoke(buildJsonObject {
+            put("action", "begin_transport")
+            put("pair_id", pairId)
+            put("device_id", deviceId)
+        }).getValue("session").jsonObject
+
+    /** Finds an in-progress transport negotiation involving this device. */
+    suspend fun listTransportPending(deviceId: String): List<JsonObject> =
+        invoke(buildJsonObject {
+            put("action", "list_transport_pending")
+            put("device_id", deviceId)
+        })["sessions"]?.let { element ->
+            (element as? JsonArray)?.map { it.jsonObject }
+        }.orEmpty()
+
+    suspend fun publishTransportEphemeral(
+        sessionId: String,
+        deviceId: String,
+        ephemeralPublicKey: String
+    ): JsonObject = invoke(buildJsonObject {
+        put("action", "publish_transport_ephemeral")
+        put("session_id", sessionId)
+        put("device_id", deviceId)
+        put("ephemeral_public_key", ephemeralPublicKey)
+    }).getValue("session").jsonObject
+
+    suspend fun proveTransport(
+        sessionId: String,
+        deviceId: String,
+        signature: ByteArray
+    ): JsonObject {
+        val encodedSignature = Base64.encodeToString(
+            signature,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return invoke(buildJsonObject {
+            put("action", "prove_transport")
+            put("session_id", sessionId)
+            put("device_id", deviceId)
+            put("signature", encodedSignature)
+        })
+    }
+
+    suspend fun transportStatus(sessionId: String): JsonObject =
+        invoke(buildJsonObject {
+            put("action", "transport_status")
+            put("session_id", sessionId)
+        }).getValue("session").jsonObject
+
+    /**
+     * Must match transportTranscriptFor() in native-device-pairing Edge Function.
+     * It binds the trusted pair, previous transport, both devices/accounts,
+     * fresh nonces and ephemeral keys, and the server-issued expiry.
+     */
+    fun transportCanonicalTranscript(session: JsonObject): ByteArray {
+        fun field(name: String) = session[name]?.jsonPrimitive?.content
+            ?: error("Data sesi transport $name belum tersedia.")
+        val fields = listOf(
+            "Deyandary/native-device-transport-rekey/v1",
+            "transport_rekey",
+            field("id"),
+            field("pair_id"),
+            session["prior_transport_session_id"]?.let { value -> if (value == JsonNull) "" else value.jsonPrimitive.content }.orEmpty(),
+            field("universe_id"),
+            field("initiator_device_id"),
+            field("target_device_id"),
+            field("initiator_user_id"),
+            field("target_user_id"),
+            field("initiator_nonce"),
+            field("target_nonce"),
+            field("initiator_ephemeral_key"),
+            field("target_ephemeral_key"),
+            field("expires_at")
+        )
+        return buildJsonArray {
+            fields.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+        }.toString().toByteArray(Charsets.UTF_8)
+    }
 
     suspend fun revokePair(pairId: String) {
         invoke(buildJsonObject {

@@ -40,6 +40,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * User-started foreground agent that can keep a verified native P2P session alive
@@ -206,6 +208,107 @@ class NativeRemoteAgentService : Service() {
         }
     }
 
+
+    /**
+     * Negotiate a fresh, two-sided transport session for an already trusted pair.
+     * The long-term pair remains unchanged; ephemeral keys and proofs are unique
+     * to this transport session and are consumed exactly once.
+     */
+    private suspend fun negotiateFreshTransport(
+        deviceId: String,
+        pairId: String
+    ): Pair<JsonObject, java.security.KeyPair> {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var session = prefs.getString(KEY_TRANSPORT_SESSION_ID, null)?.let { savedId ->
+            runCatching { NativeRemotePairingApi.transportStatus(savedId) }.getOrNull()
+        }?.takeIf {
+            it["pair_id"]?.jsonPrimitive?.content == pairId &&
+                it["state"]?.jsonPrimitive?.content in listOf("awaiting_keys", "awaiting_proofs")
+        }
+
+        if (session == null) {
+            val started = runCatching { NativeRemotePairingApi.beginTransport(pairId, deviceId) }
+            session = started.getOrNull()
+            if (session == null) {
+                val pending = NativeRemotePairingApi.listTransportPending(deviceId)
+                session = pending.firstOrNull { it["pair_id"]?.jsonPrimitive?.content == pairId }
+                    ?: throw (started.exceptionOrNull() ?: IllegalStateException("Negosiasi transport belum tersedia."))
+            }
+        }
+
+        val currentSession = session ?: error("Negosiasi sesi transport tidak tersedia.")
+        val sessionId = currentSession["id"]?.jsonPrimitive?.content
+            ?: error("ID negosiasi transport kosong.")
+        val initiatorDevice = currentSession["initiator_device_id"]?.jsonPrimitive?.content
+            ?: error("Identitas pemulai transport tidak tersedia.")
+        val targetDevice = currentSession["target_device_id"]?.jsonPrimitive?.content
+            ?: error("Identitas tujuan transport tidak tersedia.")
+        check(deviceId == initiatorDevice || deviceId == targetDevice) {
+            "HP ini bukan bagian dari negosiasi transport."
+        }
+        if (deviceId == initiatorDevice) {
+            check(prefs.edit().putString(KEY_TRANSPORT_SESSION_ID, sessionId).commit()) {
+                "ID negosiasi transport tidak dapat disimpan."
+            }
+        }
+
+        val ownKeyField = if (deviceId == initiatorDevice) "initiator_ephemeral_key" else "target_ephemeral_key"
+        var ephemeral = NativeRemoteEphemeralStore.load(this, sessionId)
+        val publishedKey = currentSession[ownKeyField]?.jsonPrimitive?.content
+        if (publishedKey != null && ephemeral == null) {
+            error("Kunci sementara sesi ini tidak tersedia. Tunggu sesi kedaluwarsa lalu coba lagi.")
+        }
+        if (publishedKey == null) {
+            ephemeral = NativeRemoteSessionCrypto.createEphemeralKeyPair()
+            NativeRemoteEphemeralStore.save(this, sessionId, ephemeral)
+            NativeRemotePairingApi.publishTransportEphemeral(
+                sessionId, deviceId, NativeRemoteSessionCrypto.encodePublicKey(ephemeral.public)
+            )
+        }
+        val localEphemeral = ephemeral ?: error("Kunci sementara lokal tidak tersedia.")
+
+        repeat(150) {
+            val latestSession = NativeRemotePairingApi.transportStatus(sessionId)
+            val state = latestSession["state"]?.jsonPrimitive?.content
+            when (state) {
+                "expired", "revoked" -> error("Negosiasi sesi aman kedaluwarsa atau dicabut.")
+                "active" -> {
+                    val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
+                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
+                        val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
+                        try {
+                            NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
+                        } finally {
+                            signature.fill(0)
+                            transcript.fill(0)
+                        }
+                    }
+                    if (prefs.getString(KEY_TRANSPORT_SESSION_ID, null) == sessionId) {
+                        prefs.edit().remove(KEY_TRANSPORT_SESSION_ID).apply()
+                    }
+                    NativeRemoteEphemeralStore.remove(this, sessionId)
+                    return latestSession to localEphemeral
+                }
+                "awaiting_proofs" -> {
+                    val ownSignatureField = if (deviceId == initiatorDevice) "initiator_signature" else "target_signature"
+                    if (latestSession[ownSignatureField]?.jsonPrimitive?.content == null) {
+                        val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
+                        val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
+                        try {
+                            NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
+                        } finally {
+                            signature.fill(0)
+                            transcript.fill(0)
+                        }
+                    }
+                }
+            }
+            delay(2_000)
+        }
+        error("HP pasangan belum menyelesaikan verifikasi sesi aman. Coba lagi saat kedua HP online.")
+    }
+
     private fun connectInternal(deviceId: String, pairId: String) {
         if (deviceId.isBlank() || pairId.isBlank()) {
             updateNotification("Identitas perangkat atau pairing tidak valid")
@@ -222,16 +325,16 @@ class NativeRemoteAgentService : Service() {
                 val pair = NativeRemotePairingApi.listActivePairs(deviceId)
                     .firstOrNull { it["id"]?.jsonPrimitive?.content == pairId }
                     ?: error("Pairing tidak aktif atau sudah dicabut.")
-                val sessionId = pair["session_id"]?.jsonPrimitive?.content
-                    ?: error("Sesi pairing tidak ditemukan.")
-                // A pairing transcript is single-use for transport key derivation.
-                // Consume the persisted ephemeral key before creating a coordinator so
-                // a second connect attempt cannot reset AES-GCM sequence state with it.
-                val ephemeral = NativeRemoteEphemeralStore.load(this@NativeRemoteAgentService, sessionId)
-                    ?: error("Kunci sesi aman tidak tersedia atau sudah digunakan. Sesi aman baru diperlukan.")
-                NativeRemoteEphemeralStore.remove(this@NativeRemoteAgentService, sessionId)
                 saveConnection(deviceId, pairId)
-                updateNotification("Memverifikasi pairing dan menyiapkan WebRTC…")
+                updateNotification("Membuat sesi transport aman baru untuk perangkat tepercaya…")
+                val (transportSession, ephemeral) = negotiateFreshTransport(deviceId, pairId)
+                val transportSessionId = transportSession["id"]?.jsonPrimitive?.content
+                    ?: error("ID sesi transport baru tidak tersedia.")
+                NativeRemoteEphemeralStore.remove(this@NativeRemoteAgentService, transportSessionId)
+                val pairForTransport = JsonObject(pair.toMutableMap().apply {
+                    put("session_id", JsonPrimitive(transportSessionId))
+                })
+                updateNotification("Kedua identitas terverifikasi · menyiapkan WebRTC…")
                 var coordinatorRef: NativeRemoteConnectionCoordinator? = null
                 val transferBridge = NativeRemoteFileTransferProtocol(
                     context = this@NativeRemoteAgentService,
@@ -253,7 +356,8 @@ class NativeRemoteAgentService : Service() {
                 val next = NativeRemoteConnectionCoordinator(
                     context = this@NativeRemoteAgentService,
                     deviceId = deviceId,
-                    pair = pair,
+                    pair = pairForTransport,
+                    transportSession = transportSession,
                     localEphemeralKeyPair = ephemeral,
                     listener = object : NativeRemoteConnectionCoordinator.Listener {
                         override fun onConnectionState(state: org.webrtc.PeerConnection.IceConnectionState) {
@@ -332,13 +436,12 @@ class NativeRemoteAgentService : Service() {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deviceId = prefs.getString(KEY_DEVICE_ID, null)
         val pairId = prefs.getString(KEY_PAIR_ID, null)
-        updateNotification(
-            if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
-                "Perangkat tepercaya tersimpan · sesi aman baru diperlukan"
-            } else {
-                "Agent aktif · belum ada perangkat tertaut"
-            }
-        )
+        if (!deviceId.isNullOrBlank() && !pairId.isNullOrBlank()) {
+            updateNotification("Perangkat tepercaya ditemukan · negosiasi sesi aman baru…")
+            connectInternal(deviceId, pairId)
+        } else {
+            updateNotification("Agent aktif · belum ada perangkat tertaut")
+        }
     }
 
     private fun saveConnection(deviceId: String, pairId: String) {
@@ -707,6 +810,7 @@ class NativeRemoteAgentService : Service() {
         private const val PREFS = "deyandary_remote_agent"
         private const val KEY_DEVICE_ID = "active_device_id"
         private const val KEY_PAIR_ID = "active_pair_id"
+        private const val KEY_TRANSPORT_SESSION_ID = "pending_transport_session_id"
         private const val SCREEN_FRAME_INTERVAL_MS = 250L
         private const val MAX_SCREEN_WIDTH = 720
         private const val MAX_SCREEN_HEIGHT = 1600
