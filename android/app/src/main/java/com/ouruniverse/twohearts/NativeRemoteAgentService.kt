@@ -41,6 +41,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -261,7 +262,7 @@ class NativeRemoteAgentService : Service() {
 
         val ownKeyField = if (deviceId == initiatorDevice) "initiator_ephemeral_key" else "target_ephemeral_key"
         var ephemeral = NativeRemoteEphemeralStore.load(this, sessionId)
-        val publishedKey = currentSession[ownKeyField]?.jsonPrimitive?.content
+        val publishedKey = currentSession[ownKeyField]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content
         if (publishedKey != null && ephemeral == null) {
             error("Kunci sementara sesi ini tidak tersedia. Tunggu sesi kedaluwarsa lalu coba lagi.")
         }
@@ -299,7 +300,7 @@ class NativeRemoteAgentService : Service() {
                     // A transient request failure must not strand a trusted pair in
                     // awaiting_keys forever. Retry the exact same persisted public key;
                     // never generate a replacement key for an existing transport.
-                    val serverHasOwnKey = latestSession[ownKeyField]?.jsonPrimitive?.content != null
+                    val serverHasOwnKey = latestSession[ownKeyField]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content != null
                     val retryDue = SystemClock.elapsedRealtime() - lastKeyPublishAt >= TRANSPORT_KEY_PUBLISH_RETRY_MS
                     if (!serverHasOwnKey && retryDue && keyPublishAttempts < MAX_TRANSPORT_KEY_PUBLISH_ATTEMPTS) {
                         publishOwnEphemeralKey()
