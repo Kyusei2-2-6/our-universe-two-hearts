@@ -40,6 +40,7 @@ private data class TBChance(val id: String, val label: String, val icon: String,
 private data class TurnBaseState(
     val gameId: String? = null, val players: List<String> = emptyList(),
     val phase: String? = null, val ready: Map<String, Boolean> = emptyMap(),
+    val luck: Map<String, Int> = emptyMap(),
     val target: Int = 35, val turn: String? = null, val seq: Int = 0,
     val total: Int = 0, val deck: List<TBCard> = emptyList(),
     val hands: Map<String, List<TBCard>> = emptyMap(),
@@ -123,10 +124,12 @@ private fun tbDealChance(player: String): List<TBChance> {
         }, item.third, "tb-$player-$i-${java.util.UUID.randomUUID()}")
     }
 }
-private fun tbPickFirst(gameId: String, players: List<String>): String? {
+private fun tbPickFirst(gameId: String, players: List<String>, luck: Map<String, Int>): String? {
     val ordered = players.sorted()
-    if (ordered.isEmpty()) return null
-    val key = gameId + "|" + ordered.joinToString("|")
+    if (ordered.isEmpty() || ordered.any { luck[it] == null }) return null
+    // Both players contribute an independently generated lobby draw. Replaying the
+    // same two submitted draws yields the same starter on both devices.
+    val key = gameId + "|" + ordered.joinToString("|") { "$it:${luck[it]}" }
     var hash = 2166136261L
     key.forEach { hash = ((hash xor it.code.toLong()) * 16777619L) and 0xffffffffL }
     return ordered[(hash % ordered.size).toInt()]
@@ -162,10 +165,12 @@ private fun tbReplay(rows: List<TurnBaseMessage>): TurnBaseState {
         if (s.gameId == null || meta["gameId"]?.jsonPrimitive?.contentOrNull != s.gameId) return@forEach
         if (type == "ready" && s.phase == "waiting" && row.sender_id in s.players) {
             if (s.ready[row.sender_id] == true) return@forEach
+            val draw = a["luck"]?.jsonPrimitive?.intOrNull?.coerceIn(1,100) ?: return@forEach
             val ready = s.ready + (row.sender_id to true)
-            val both = s.players.all { ready[it] == true }
-            s = s.copy(ready=ready, phase=if(both) "playing" else "waiting",
-                turn=if(both) tbPickFirst(s.gameId!!,s.players) else null, seq=s.seq+1)
+            val luck = s.luck + (row.sender_id to draw)
+            val both = s.players.all { ready[it] == true && luck[it] != null }
+            s = s.copy(ready=ready, luck=luck, phase=if(both) "playing" else "waiting",
+                turn=if(both) tbPickFirst(s.gameId!!,s.players,luck) else null, seq=s.seq+1)
             return@forEach
         }
         if (s.phase != "playing" || s.winner != null || row.sender_id != s.turn || meta["seq"]?.jsonPrimitive?.intOrNull != s.seq) return@forEach
@@ -323,8 +328,17 @@ internal fun NativeTurnBaseGameScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("ROOM MENUNGGU",color=Violet,fontWeight=FontWeight.Bold,fontSize=10.sp)
                     Text("Target: ${state.target}",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    state.players.forEach { p->Text("${if(state.ready[p]==true)"✓" else "○"}  ${if(p==myId)"Kamu" else "Pasangan"} · ${if(state.ready[p]==true)"SIAP" else "Belum siap"}",color=if(state.ready[p]==true)Aqua else Muted) }
-                    Button(onClick={send(buildJsonObject{put("type","ready")},"🌌 Aku siap bermain!")},enabled=!busy&&!isReady,modifier=Modifier.fillMaxWidth()){Text(if(isReady)"Kamu sudah SIAP" else "SIAP")}
+                    state.players.forEach { p->
+                        val draw=state.luck[p]
+                        Text("${if(state.ready[p]==true)"✓" else "○"}  ${if(p==myId)"Kamu" else "Pasangan"} · ${if(draw!=null)"Angka luck $draw" else "Belum menekan luck"}",color=if(draw!=null)Aqua else Muted)
+                    }
+                    Text("Kalian berdua harus menekan tombol luck. Hasil undian menentukan siapa yang mulai.",color=Muted,fontSize=10.sp)
+                    Button(onClick={
+                        val draw=Random.nextInt(1,101)
+                        send(buildJsonObject{put("type","ready");put("luck",draw)},"🍀 Aku menekan luck: $draw")
+                    },enabled=!busy&&!isReady,modifier=Modifier.fillMaxWidth()){
+                        Text(if(isReady)"Luck terkirim · menunggu pasangan" else "🍀 TEKAN LUCK")
+                    }
                 }
             }
             else -> {
