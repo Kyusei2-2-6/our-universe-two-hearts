@@ -96,6 +96,47 @@ function expired(session: any): boolean { return new Date(session.expires_at).ge
 async function finalizeIfComplete(admin: any, session: any) {
   if (session.state === 'paired') return session;
   if (session.state !== 'awaiting_proofs' || !session.initiator_signature || !session.target_signature) return session;
+
+  // Membership and enrollment can change during the five-minute handshake.
+  // Revalidate both trusted device identities immediately before committing the pair.
+  const deviceIds = [session.initiator_device_id, session.target_device_id];
+  const userIds = [session.initiator_user_id, session.target_user_id];
+  const [devicesResult, membershipsResult] = await Promise.all([
+    admin.from('remote_device_enrollments')
+      .select('id,user_id,universe_id,state')
+      .in('id', deviceIds),
+    admin.from('universe_members')
+      .select('user_id')
+      .eq('universe_id', session.universe_id)
+      .in('user_id', userIds)
+  ]);
+  failIf(devicesResult.error);
+  failIf(membershipsResult.error);
+  const devices = devicesResult.data || [];
+  const memberships = new Set((membershipsResult.data || []).map((row: any) => row.user_id));
+  const deviceById = new Map(devices.map((device: any) => [device.id, device]));
+  const initiator = deviceById.get(session.initiator_device_id);
+  const target = deviceById.get(session.target_device_id);
+  const stillAuthorized =
+    devices.length === 2 &&
+    initiator?.user_id === session.initiator_user_id &&
+    target?.user_id === session.target_user_id &&
+    initiator?.universe_id === session.universe_id &&
+    target?.universe_id === session.universe_id &&
+    initiator?.state === 'pending' &&
+    target?.state === 'pending' &&
+    memberships.has(session.initiator_user_id) &&
+    memberships.has(session.target_user_id);
+
+  if (!stillAuthorized) {
+    const { error: revokeError } = await admin.from('remote_device_pairing_sessions')
+      .update({ state: 'revoked' })
+      .eq('id', session.id)
+      .eq('state', 'awaiting_proofs');
+    failIf(revokeError);
+    return { ...session, state: 'revoked' };
+  }
+
   const first = session.initiator_device_id < session.target_device_id;
   const pair = {
     universe_id: session.universe_id,
