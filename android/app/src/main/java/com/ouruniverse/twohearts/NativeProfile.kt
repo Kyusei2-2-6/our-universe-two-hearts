@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.sp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -151,6 +153,7 @@ internal fun NativeProfileScreen() {
                     Text("PENGATURAN APLIKASI", color = Violet, fontSize = 10.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                     UpdateCard()
+                    NativeStorageCard()
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -209,6 +212,125 @@ internal fun NativeProfileScreen() {
         }
         else -> AuthScreen()
     }
+}
+
+
+@Composable
+private fun NativeStorageCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var snapshot by remember { mutableStateOf<NativeStorageMaintenance.Snapshot?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var reclaimedBytes by remember { mutableStateOf<Long?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            errorMessage = null
+            try {
+                snapshot = withContext(Dispatchers.IO) {
+                    NativeStorageMaintenance.snapshot(context.applicationContext)
+                }
+            } catch (_: Exception) {
+                errorMessage = "Informasi penyimpanan belum dapat dibaca."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Storage, null, tint = Aqua)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("PENYIMPANAN APLIKASI", color = Aqua, fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(
+                        snapshot?.let { "Data privat " + formatStorageBytes(it.totalBytes) }
+                            ?: "Mengukur penggunaan ruang aplikasi…",
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
+                IconButton(onClick = { refresh() }, enabled = !loading) {
+                    Icon(Icons.Rounded.Refresh, "Perbarui ukuran", tint = Muted)
+                }
+            }
+            snapshot?.let { value ->
+                StorageUsageLine("File aplikasi", value.appFilesBytes)
+                StorageUsageLine("Cache", value.cacheBytes)
+                StorageUsageLine("Code cache", value.codeCacheBytes)
+                StorageUsageLine("File aplikasi eksternal", value.externalFilesBytes)
+            }
+            Text(
+                "Pembersihan hanya menyentuh foto sementara Cosmic Scanner yang tertinggal lebih dari 24 jam. Kenangan, dokumen, dan file pribadi tidak dihapus.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            reclaimedBytes?.let {
+                Text(
+                    if (it > 0L) "Cache sementara dibersihkan: " + formatStorageBytes(it)
+                    else "Tidak ada file sementara lama yang perlu dibersihkan.",
+                    color = Aqua, fontSize = 10.sp
+                )
+            }
+            errorMessage?.let { Text(it, color = Rose, fontSize = 10.sp) }
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        reclaimedBytes = null
+                        errorMessage = null
+                        try {
+                            reclaimedBytes = withContext(Dispatchers.IO) {
+                                NativeStorageMaintenance.cleanupExpiredTemporaryFiles(context.applicationContext)
+                            }
+                            snapshot = withContext(Dispatchers.IO) {
+                                NativeStorageMaintenance.snapshot(context.applicationContext)
+                            }
+                        } catch (_: Exception) {
+                            errorMessage = "Cache sementara belum dapat dibersihkan."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                enabled = !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Bersihkan cache sementara")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageUsageLine(label: String, bytes: Long) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Text(formatStorageBytes(bytes), color = Color.White, fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun formatStorageBytes(bytes: Long): String {
+    val mb = bytes.coerceAtLeast(0L) / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) String.format("%.2f GB", mb / 1024.0)
+    else String.format("%.1f MB", mb)
 }
 
 @Composable
