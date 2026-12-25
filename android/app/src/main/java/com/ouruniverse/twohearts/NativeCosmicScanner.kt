@@ -194,6 +194,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
         onDispose {
             cameraController.unbind()
             photoFile?.delete()
+            photoBitmap?.recycle()
         }
     }
 
@@ -319,6 +320,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
                 onClick = {
                     photoFile?.delete()
                     photoFile = null
+                    photoBitmap?.recycle()
                     photoBitmap = null
                     infoMessage = null
                     errorMessage = null
@@ -346,6 +348,7 @@ internal fun NativeCosmicScannerScreen(onBack: () -> Unit) {
                             NativeCosmicScannerRepository.shareMoment(space, mine, partner, file, bitmap.width, bitmap.height)
                             file.delete()
                             photoFile = null
+                            photoBitmap?.recycle()
                             photoBitmap = null
                             cameraActive = false
                             infoMessage = "Momen berhasil disimpan dan dibagikan ke Couple Connect."
