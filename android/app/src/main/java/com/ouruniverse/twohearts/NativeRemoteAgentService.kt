@@ -224,8 +224,12 @@ class NativeRemoteAgentService : Service() {
                     ?: error("Pairing tidak aktif atau sudah dicabut.")
                 val sessionId = pair["session_id"]?.jsonPrimitive?.content
                     ?: error("Sesi pairing tidak ditemukan.")
+                // A pairing transcript is single-use for transport key derivation.
+                // Consume the persisted ephemeral key before creating a coordinator so
+                // a second connect attempt cannot reset AES-GCM sequence state with it.
                 val ephemeral = NativeRemoteEphemeralStore.load(this@NativeRemoteAgentService, sessionId)
-                    ?: error("Kunci sesi aman tidak tersedia. Ulangi pairing di kedua HP.")
+                    ?: error("Kunci sesi aman tidak tersedia atau sudah digunakan. Sesi aman baru diperlukan.")
+                NativeRemoteEphemeralStore.remove(this@NativeRemoteAgentService, sessionId)
                 saveConnection(deviceId, pairId)
                 updateNotification("Memverifikasi pairing dan menyiapkan WebRTC…")
                 var coordinatorRef: NativeRemoteConnectionCoordinator? = null
