@@ -418,7 +418,7 @@ internal fun NativeFeedSection(entryType: String? = null) {
                                         try {
                                             NativeFeedRepository.addComment(entry, userId, draft)
                                             commentDrafts = commentDrafts - entry.id
-                                            comments = NativeFeedRepository.comments()
+                                            comments = NativeFeedRepository.comments(currentUniverseId ?: error("Universe aktif tidak ditemukan."))
                                         } catch (e: Exception) {
                                             error = e.message ?: "Komentar belum berhasil dikirim."
                                         } finally {
