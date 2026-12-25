@@ -438,9 +438,15 @@ class NativeRemoteAgentService : Service() {
                     if (authorization == false) {
                         "Akses perangkat sudah dicabut. Hubungkan ulang hanya jika pemilik menyetujuinya."
                     } else {
-                        "Koneksi gagal sementara. Perangkat tetap tertaut; coba sambungkan lagi tanpa pairing ulang."
+                        "Koneksi gagal sementara. Perangkat tetap tertaut; mencoba sesi aman baru."
                     }
                 )
+                // Handshake, signaling, or temporary network failures can happen
+                // before ICE callbacks exist. Continue the same bounded retry path
+                // only when the server has not confirmed that trust was revoked.
+                if (authorization != false) {
+                    scheduleTrustedReconnect(deviceId, pairId)
+                }
             }
         }
     }
@@ -489,6 +495,9 @@ class NativeRemoteAgentService : Service() {
                 return@launch
             }
             updateNotification("Mencoba sesi aman baru (${attempt}/${MAX_TRUSTED_RECONNECT_ATTEMPTS})…")
+            // Release this delay job before starting the asynchronous handshake,
+            // so a handshake failure can enqueue the next bounded attempt.
+            reconnectJob = null
             connectInternal(deviceId, pairId)
         }
     }
