@@ -146,7 +146,9 @@ class NativeRemoteAgentService : Service() {
             }
             ACTION_STOP -> {
                 stopScreenCaptureInternal()
-                disconnectInternal(clearSavedPair = true)
+                // Stopping the foreground agent is not the same as forgetting a trusted device.
+                // Keep the verified pair so the next explicit agent start can restore it safely.
+                disconnectInternal(clearSavedPair = false)
                 isRunning = false
                 connectionStatus = "Agent nonaktif"
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -155,7 +157,9 @@ class NativeRemoteAgentService : Service() {
             }
             ACTION_DISCONNECT -> {
                 stopScreenCaptureInternal()
-                disconnectInternal(clearSavedPair = true)
+                // A temporary disconnect closes only the live session. Pair revocation is
+                // a separate, explicit security action handled by the pairing UI.
+                disconnectInternal(clearSavedPair = false)
                 updateNotification("Agent aktif · tidak ada koneksi remote")
                 return START_STICKY
             }
@@ -183,6 +187,12 @@ class NativeRemoteAgentService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+            }
+            ACTION_START -> {
+                startForegroundAgent("Memulihkan perangkat tepercaya…")
+                isRunning = true
+                restoreSavedConnection()
+                return START_STICKY
             }
             else -> {
                 if (connectionStatus == "Agent nonaktif") {
