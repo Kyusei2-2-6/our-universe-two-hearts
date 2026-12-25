@@ -36,7 +36,7 @@ private data class RouletteMessage(
 private data class RouletteChance(val id:String,val label:String,val icon:String,val desc:String,val uid:String)
 private data class RouletteState(
     val gameId:String?=null,val players:List<String> = emptyList(),val phase:String?=null,
-    val ready:Map<String,Boolean> = emptyMap(),val turn:String?=null,val seq:Int=0,
+    val ready:Map<String,Boolean> = emptyMap(),val luck:Map<String,Int> = emptyMap(),val turn:String?=null,val seq:Int=0,
     val capsules:List<String> = emptyList(),val chance:Map<String,List<RouletteChance>> = emptyMap(),
     val effects:Map<String,Map<String,Boolean>> = emptyMap(),val scores:Map<String,Int> = emptyMap(),
     val winner:String?=null,val lastAction:String?=null
@@ -90,9 +90,9 @@ private fun rouletteParseChance(e:JsonElement?): List<RouletteChance> =(e as? Js
     RouletteChance(id,o["label"]?.jsonPrimitive?.contentOrNull?:id,o["icon"]?.jsonPrimitive?.contentOrNull?:"✦",
         o["desc"]?.jsonPrimitive?.contentOrNull?:"",o["uid"]?.jsonPrimitive?.contentOrNull?:id)
 }?:emptyList()
-private fun roulettePickFirst(gameId:String,players:List<String>):String?{
-    val ordered=players.sorted();if(ordered.isEmpty())return null
-    val key=gameId+"|"+ordered.joinToString("|");var hash=2166136261L
+private fun roulettePickFirst(gameId:String,players:List<String>,luck:Map<String,Int>):String?{
+    val ordered=players.sorted();if(ordered.isEmpty()||ordered.any{luck[it]==null})return null
+    val key=gameId+"|"+ordered.joinToString("|"){"$it:${luck[it]}"};var hash=2166136261L
     key.forEach{hash=((hash xor it.code.toLong())*16777619L) and 0xffffffffL}
     return ordered[(hash%ordered.size).toInt()]
 }
@@ -115,7 +115,7 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
             val waiting=a["phase"]?.jsonPrimitive?.contentOrNull=="waiting"
             val ch=a["chanceHands"] as? JsonObject
             s=RouletteState(gameId=id,players=players,phase=if(waiting)"waiting" else "playing",
-                ready=if(waiting)players.associateWith{false}else emptyMap(),
+                ready=if(waiting)players.associateWith{false}else emptyMap(),luck=emptyMap(),
                 turn=if(waiting)null else row.sender_id,
                 capsules=(a["capsules"] as? JsonArray)?.mapNotNull{it.jsonPrimitive.contentOrNull}?:listOf("safe","safe","safe","safe","bomb"),
                 chance=players.associateWith{rouletteParseChance(ch?.get(it))},
@@ -128,8 +128,10 @@ private fun rouletteReplay(rows:List<RouletteMessage>):RouletteState{
         if(s.gameId==null||meta["gameId"]?.jsonPrimitive?.contentOrNull!=s.gameId)return@forEach
         if(type=="ready"&&s.phase=="waiting"&&row.sender_id in s.players){
             if(s.ready[row.sender_id]==true)return@forEach
-            val ready=s.ready+(row.sender_id to true);val both=s.players.all{ready[it]==true}
-            s=s.copy(ready=ready,phase=if(both)"playing" else "waiting",turn=if(both)roulettePickFirst(s.gameId!!,s.players) else null,seq=s.seq+1)
+            val draw=a["luck"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..100}?:return@forEach
+            val ready=s.ready+(row.sender_id to true);val luck=s.luck+(row.sender_id to draw)
+            val both=s.players.all{ready[it]==true&&luck[it]!=null}
+            s=s.copy(ready=ready,luck=luck,phase=if(both)"playing" else "waiting",turn=if(both)roulettePickFirst(s.gameId!!,s.players,luck) else null,seq=s.seq+1)
             return@forEach
         }
         if(s.phase!="playing"||s.winner!=null||row.sender_id!=s.turn||meta["seq"]?.jsonPrimitive?.intOrNull!=s.seq)return@forEach
@@ -281,10 +283,10 @@ internal fun NativeCosmicRouletteScreen(onBack:()->Unit){
             state.phase=="waiting"->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text("ROOM MENUNGGU",color=Violet,fontWeight=FontWeight.Bold,fontSize=10.sp)
-                    state.players.forEach{p->Text("${if(state.ready[p]==true)"✓" else "○"}  ${if(p==myId)"Kamu" else "Pasangan"} · ${if(state.ready[p]==true)"SIAP" else "Belum siap"}",
-                        color=if(state.ready[p]==true)Aqua else Muted)}
-                    Button(onClick={send(buildJsonObject{put("type","ready")},"🌌 Aku siap bermain!")},enabled=!busy&&!isReady,modifier=Modifier.fillMaxWidth()){
-                        Text(if(isReady)"Kamu sudah SIAP" else "SIAP")
+                    state.players.forEach{p->val draw=state.luck[p];Text("${if(draw!=null)"✓" else "○"}  ${if(p==myId)"Kamu" else "Pasangan"} · ${draw?.let{"Luck $it"}?:"Belum mengundi"}",
+                        color=if(draw!=null)Aqua else Muted)}
+                    Button(onClick={val draw=kotlin.random.Random.nextInt(1,101);send(buildJsonObject{put("type","ready");put("luck",draw)},"🍀 Aku menekan luck: $draw")},enabled=!busy&&!isReady,modifier=Modifier.fillMaxWidth()){
+                        Text(if(isReady)"Luck terkirim · menunggu pasangan" else "🍀 TEKAN LUCK")
                     }
                 }
             }
