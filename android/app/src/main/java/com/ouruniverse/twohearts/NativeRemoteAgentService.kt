@@ -160,12 +160,29 @@ class NativeRemoteAgentService : Service() {
                 return START_STICKY
             }
             ACTION_CONNECT -> {
-                startForegroundAgent("Menyiapkan koneksi aman…")
-                isRunning = true
-                val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
-                val pairId = intent.getStringExtra(EXTRA_PAIR_ID).orEmpty()
-                connectInternal(deviceId, pairId)
-                return START_STICKY
+                try {
+                    startForegroundAgent("Menyiapkan koneksi aman…")
+                    isRunning = true
+                    val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
+                    val pairId = intent.getStringExtra(EXTRA_PAIR_ID).orEmpty()
+                    if (deviceId.isBlank() || pairId.isBlank()) {
+                        connectionStatus = "Identitas perangkat atau pairing tidak valid"
+                        updateNotification(connectionStatus)
+                        return START_NOT_STICKY
+                    }
+                    connectInternal(deviceId, pairId)
+                    return START_STICKY
+                } catch (error: Exception) {
+                    // A platform foreground-service restriction must never crash the app process.
+                    connectionStatus = when (error) {
+                        is SecurityException -> "Izin layanan perangkat belum tersedia. Periksa izin aplikasi."
+                        is IllegalStateException -> "Android belum mengizinkan layanan koneksi berjalan. Buka Deyandary lalu coba lagi."
+                        else -> "Layanan koneksi tidak dapat dimulai. Coba lagi dari Deyandary."
+                    }
+                    isRunning = false
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
             }
             else -> {
                 if (connectionStatus == "Agent nonaktif") {
