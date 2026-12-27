@@ -68,6 +68,80 @@ jobs:
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME=0.1.${{ github.run_number }}
 
+      - name: Verify JNI Zero bootstrap in every release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="android/app/build/outputs/apk/release"
+          for apk in "$APK_DIR"/app-*-release.apk; do
+            test -s "$apk"
+            found=false
+            while IFS= read -r dex; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq 'Lorg/jni_zero/JniZero;'; then
+                found=true
+                break
+              fi
+            done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\\.dex        run: |
+          VERSION_NAME="0.1.${{ github.run_number }}"
+          VERSION_CODE=$((10000 + ${{ github.run_number }}))
+          mkdir -p release-output
+
+          APK_DIR="android/app/build/outputs/apk/release"
+          UNIVERSAL_SRC="$APK_DIR/app-universal-release.apk"
+          ARM64_SRC="$APK_DIR/app-arm64-v8a-release.apk"
+          ARM32_SRC="$APK_DIR/app-armeabi-v7a-release.apk"
+          test -s "$UNIVERSAL_SRC"
+          test -s "$ARM64_SRC"
+          test -s "$ARM32_SRC"
+
+          UNIVERSAL="Deyandary-${VERSION_NAME}-universal.apk"
+          ARM64="Deyandary-${VERSION_NAME}-arm64-v8a.apk"
+          ARM32="Deyandary-${VERSION_NAME}-armeabi-v7a.apk"
+          cp "$UNIVERSAL_SRC" "release-output/$UNIVERSAL"
+          cp "$ARM64_SRC" "release-output/$ARM64"
+          cp "$ARM32_SRC" "release-output/$ARM32"
+
+          SHA_UNIVERSAL=$(sha256sum "release-output/$UNIVERSAL" | awk '{print $1}')
+          SHA_ARM64=$(sha256sum "release-output/$ARM64" | awk '{print $1}')
+          SHA_ARM32=$(sha256sum "release-output/$ARM32" | awk '{print $1}')
+          cat > release-output/SHA256SUMS.txt <<SUMS
+          $SHA_UNIVERSAL  $UNIVERSAL
+          $SHA_ARM64  $ARM64
+          $SHA_ARM32  $ARM32
+          SUMS
+
+          cat > release-output/latest.json <<JSON
+          {
+            "versionCode": ${VERSION_CODE},
+            "versionName": "${VERSION_NAME}",
+            "releaseNotes": "Pembaruan Deyandary ${VERSION_NAME}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${VERSION_NAME}/${UNIVERSAL}",
+            "sha256": "${SHA_UNIVERSAL}",
+            "apkUrlArm64": "https://github.com/${{ github.repository }}/releases/download/v${VERSION_NAME}/${ARM64}",
+            "sha256Arm64": "${SHA_ARM64}",
+            "apkUrlArm32": "https://github.com/${{ github.repository }}/releases/download/v${VERSION_NAME}/${ARM32}",
+            "sha256Arm32": "${SHA_ARM32}"
+          }
+          JSON
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Deyandary v0.1.${{ github.run_number }}
+          generate_release_notes: true
+          files: |
+            release-output/Deyandary-*.apk
+            release-output/latest.json
+            release-output/SHA256SUMS.txt
+)
+            if [ "$found" != true ]; then
+              echo "FATAL: org.jni_zero.JniZero is missing from $apk"
+              exit 1
+            fi
+            echo "Verified JNI Zero bootstrap in $apk"
+          done
+
       - name: Prepare release files
         run: |
           VERSION_NAME="0.1.${{ github.run_number }}"
