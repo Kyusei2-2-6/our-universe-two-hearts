@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val ciTestAbi = providers.gradleProperty("CI_TEST_ABI").orNull
+
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
     .orElse(providers.environmentVariable("SUPABASE_URL"))
     .orElse("https://vqonhdalfdcutojzntdw.supabase.co")
@@ -61,6 +63,7 @@ android {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a")
+            ciTestAbi?.let { include(it) }
             isUniversalApk = true
         }
     }
