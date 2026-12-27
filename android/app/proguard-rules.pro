@@ -21,9 +21,10 @@
     native <methods>;
 }
 
-# libjingle's JNI bootstrap looks up this package by its literal class name.
-# R8 cannot see that native lookup, so preserve the Java-side JNI Zero classes.
+# libjingle resolves org.jni_zero.JniZero by its literal name during
+# System.loadLibrary(). Deyandary packages the matching JNI Zero bootstrap
+# shim because this WebRTC AAR does not provide the class in the final APK.
+-keep class org.jni_zero.JniZero { *; }
 -keep class org.jni_zero.** { *; }
-# The generated JNI companion is intentionally not packaged in this WebRTC AAR;
-# it is not used by WebRTC's native registration path.
+# The generated JNI companion is not needed for native bootstrap registration.
 -dontwarn org.jni_zero.JniZeroJni
