@@ -75,7 +75,7 @@ jobs:
               found=true
               break
             fi
-          done < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\\.dex$')
+          done < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$')
           if [ "$found" != true ]; then
             echo "FATAL: org.jni_zero.JniZero is missing from the APK DEX files."
             exit 1
