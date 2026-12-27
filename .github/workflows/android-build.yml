@@ -63,6 +63,25 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle -p android --no-daemon :app:assembleDebug
 
+      - name: Verify JNI Zero bootstrap is packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          found=false
+          while IFS= read -r dex; do
+            if unzip -p "$APK" "$dex" | strings | grep -Fq 'Lorg/jni_zero/JniZero;'; then
+              found=true
+              break
+            fi
+          done < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\\.dex$')
+          if [ "$found" != true ]; then
+            echo "FATAL: org.jni_zero.JniZero is missing from the APK DEX files."
+            exit 1
+          fi
+          echo "Verified: org.jni_zero.JniZero is packaged."
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
