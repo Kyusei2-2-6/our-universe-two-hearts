@@ -25,6 +25,7 @@ android {
         applicationId = "com.ouruniverse.twohearts"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = providers.gradleProperty("VERSION_CODE").orElse("10000").get().toInt()
         versionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.5-dev").get()
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
@@ -110,4 +111,8 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Instrumented test verifies the native WebRTC library can load on Android.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
