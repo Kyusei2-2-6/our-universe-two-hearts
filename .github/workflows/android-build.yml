@@ -93,7 +93,14 @@ jobs:
           emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim"
           disable-animations: true
           script: >-
-            adb wait-for-device && for attempt in $(seq 1 60); do booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"; if [ "$booted" = "1" ]; then break; fi; sleep 2; done && test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" && gradle -p android --no-daemon :app:connectedDebugAndroidTest -PCI_TEST_ABI=x86_64
+            set -eu;
+            adb wait-for-device;
+            for attempt in $(seq 1 60); do booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"; if [ "$booted" = "1" ]; then break; fi; sleep 2; done;
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1";
+            gradle -p android --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest -PCI_TEST_ABI=x86_64;
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk;
+            adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk;
+            adb shell am instrument -w com.ouruniverse.twohearts.test/androidx.test.runner.AndroidJUnitRunner
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
