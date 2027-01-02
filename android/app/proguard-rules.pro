@@ -21,9 +21,9 @@
     native <methods>;
 }
 
-# libjingle resolves org.jni_zero.JniZero by its literal name during
-# System.loadLibrary(). Deyandary packages the matching JNI Zero bootstrap
-# shim because this WebRTC AAR does not provide the class in the final APK.
+# The WebRTC AAR already supplies org.jni_zero.JniZero. Keep that exact
+# implementation for libjingle's literal-name lookup during System.loadLibrary.
+# Do not add an app-side duplicate: R8 rejects duplicate class definitions.
 -keep class org.jni_zero.JniZero { *; }
 -keep class org.jni_zero.** { *; }
 # The generated JNI companion is not needed for native bootstrap registration.
