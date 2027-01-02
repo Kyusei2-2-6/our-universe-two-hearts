@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val ciTestAbi = providers.gradleProperty("CI_TEST_ABI").orNull
+
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
     .orElse(providers.environmentVariable("SUPABASE_URL"))
     .orElse("https://vqonhdalfdcutojzntdw.supabase.co")
@@ -25,6 +27,7 @@ android {
         applicationId = "com.ouruniverse.twohearts"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = providers.gradleProperty("VERSION_CODE").orElse("10000").get().toInt()
         versionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.5-dev").get()
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
@@ -57,7 +60,10 @@ android {
     // Keep both 64-bit and 32-bit ARM support for older Android phones.
     splits {
         abi {
-            isEnable = true
+            // Instrumentation tests use one universal APK: split installation
+            // can mis-detect API level on slow TCG-only emulator runners.
+            // Release builds retain the smaller ARM splits and universal APK.
+            isEnable = ciTestAbi == null
             reset()
             include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
@@ -110,4 +116,8 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Instrumented test verifies the native WebRTC library can load on Android.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

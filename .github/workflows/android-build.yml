@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,6 +62,36 @@ jobs:
           SUPABASE_URL: https://vqonhdalfdcutojzntdw.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: gradle -p android --no-daemon :app:assembleDebug
+
+      - name: Verify JNI Zero bootstrap is packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-universal-debug.apk"
+          test -s "$APK"
+          found=false
+          while IFS= read -r dex; do
+            if unzip -p "$APK" "$dex" | strings | grep -Fq 'Lorg/jni_zero/JniZero;'; then
+              found=true
+              break
+            fi
+          done < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$')
+          if [ "$found" != true ]; then
+            echo "FATAL: org.jni_zero.JniZero is missing from the APK DEX files."
+            exit 1
+          fi
+          echo "Verified: org.jni_zero.JniZero is packaged."
+
+      - name: Test WebRTC JNI bootstrap on Android 10
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: gradle -p android --no-daemon :app:connectedDebugAndroidTest -PCI_TEST_ABI=x86_64
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

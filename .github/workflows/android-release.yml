@@ -68,6 +68,27 @@ jobs:
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME=0.1.${{ github.run_number }}
 
+      - name: Verify JNI Zero bootstrap in every release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="android/app/build/outputs/apk/release"
+          for apk in "$APK_DIR"/app-*-release.apk; do
+            test -s "$apk"
+            found=false
+            while IFS= read -r dex; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq 'Lorg/jni_zero/JniZero;'; then
+                found=true
+                break
+              fi
+            done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex$')
+            if [ "$found" != true ]; then
+              echo "FATAL: org.jni_zero.JniZero is missing from $apk"
+              exit 1
+            fi
+            echo "Verified JNI Zero bootstrap in $apk"
+          done
+
       - name: Prepare release files
         run: |
           VERSION_NAME="0.1.${{ github.run_number }}"
