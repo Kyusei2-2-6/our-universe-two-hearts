@@ -536,13 +536,12 @@ class NativeRemoteAgentService : Service() {
         gracePeriodMs: Long = 0L
     ) {
         if (!isRunning || reconnectJob?.isActive == true) return
-        if (reconnectAttempts >= MAX_TRUSTED_RECONNECT_ATTEMPTS) {
-            updateNotification("Koneksi belum pulih · perangkat tetap tepercaya; sambungkan ulang secara manual.")
-            return
-        }
-        reconnectAttempts += 1
+        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(Int.MAX_VALUE)
         val attempt = reconnectAttempts
-        val backoffMs = (RECONNECT_BASE_DELAY_MS shl (attempt - 1)).coerceAtMost(RECONNECT_MAX_DELAY_MS)
+        // Keep retrying a still-trusted pair while the foreground agent is active.
+        // Backoff is capped to avoid a hot loop and excessive battery/data use.
+        val exponent = (attempt - 1).coerceAtMost(6)
+        val backoffMs = (RECONNECT_BASE_DELAY_MS * (1L shl exponent)).coerceAtMost(RECONNECT_MAX_DELAY_MS)
         reconnectJob = serviceScope.launch {
             delay(gracePeriodMs + backoffMs)
             if (!isRunning) return@launch
@@ -551,11 +550,15 @@ class NativeRemoteAgentService : Service() {
                 prefs.getString(KEY_PAIR_ID, null) != pairId
             ) return@launch
 
-            val stillTrusted = runCatching {
+            val stillTrusted = try {
                 NativeRemotePairingApi.listActivePairs(deviceId).any { active ->
                     active["id"]?.jsonPrimitive?.content == pairId
                 }
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (stillTrusted == false) {
                 prefs.edit().remove(KEY_DEVICE_ID).remove(KEY_PAIR_ID).apply()
                 reconnectAttempts = 0
@@ -563,14 +566,14 @@ class NativeRemoteAgentService : Service() {
                 return@launch
             }
             if (stillTrusted == null) {
-                updateNotification("Jaringan belum tersedia · mencoba kembali dengan aman.")
+                updateNotification("Jaringan belum tersedia · mencoba kembali otomatis.")
                 reconnectJob = null
                 scheduleTrustedReconnect(deviceId, pairId)
                 return@launch
             }
-            updateNotification("Mencoba sesi aman baru (${attempt}/${MAX_TRUSTED_RECONNECT_ATTEMPTS})…")
+            updateNotification("Mencoba sesi aman baru (percobaan $attempt)…")
             // Release this delay job before starting the asynchronous handshake,
-            // so a handshake failure can enqueue the next bounded attempt.
+            // so a handshake failure can enqueue the next attempt.
             reconnectJob = null
             connectInternal(deviceId, pairId)
         }
@@ -968,9 +971,8 @@ class NativeRemoteAgentService : Service() {
         private const val MAX_SCREEN_FRAME_BYTES = 700 * 1024
         private const val CONTROL_ACTION_INTERVAL_MS = 40L
         private const val CONSENT_MONITOR_INTERVAL_MS = 1_000L
-        private const val MAX_TRUSTED_RECONNECT_ATTEMPTS = 5
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
-        private const val RECONNECT_MAX_DELAY_MS = 8_000L
+        private const val RECONNECT_MAX_DELAY_MS = 60_000L
         private const val DISCONNECTED_GRACE_PERIOD_MS = 8_000L
         private const val TRANSPORT_NEGOTIATION_TIMEOUT_MS = 60_000L
         private const val TRANSPORT_KEY_PUBLISH_RETRY_MS = 8_000L
