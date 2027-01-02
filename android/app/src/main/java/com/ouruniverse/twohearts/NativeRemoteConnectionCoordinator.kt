@@ -232,7 +232,7 @@ internal class NativeRemoteConnectionCoordinator(
                     val activePairStillExists = NativeRemotePairingApi.listActivePairs(deviceId)
                         .any {
                             it["id"]?.jsonPrimitive?.contentOrNull == pairId &&
-                                it["session_id"]?.jsonPrimitive?.contentOrNull == sessionId
+                                it["active_transport_session_id"]?.jsonPrimitive?.contentOrNull == sessionId
                         }
                     if (!activePairStillExists) {
                         fail("Akses remote dicabut atau keanggotaan Universe berubah.")
