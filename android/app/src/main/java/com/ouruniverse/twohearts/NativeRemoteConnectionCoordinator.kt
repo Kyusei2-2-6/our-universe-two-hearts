@@ -5,6 +5,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -73,6 +74,8 @@ internal class NativeRemoteConnectionCoordinator(
 
     @Volatile private var peer: NativeWebRtcPeer? = null
     @Volatile private var secureChannel: NativeRemoteSecureChannel? = null
+    @Volatile private var connectionWatchdog: Job? = null
+    @Volatile private var connectionEstablished = false
 
     fun start() {
         check(started.compareAndSet(false, true)) { "Koneksi sudah dimulai." }
@@ -157,18 +160,32 @@ internal class NativeRemoteConnectionCoordinator(
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
                     if (closed.get()) return
                     scope.launch {
-                        runCatching { sendIceCandidate(candidate) }
-                            .onFailure { if (!closed.get()) fail(it.message ?: "Kandidat ICE gagal dikirim.") }
+                        try {
+                            sendIceCandidate(candidate)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (!closed.get()) fail(error.message ?: "Kandidat ICE gagal dikirim.")
+                        }
                     }
                 }
 
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
                     if (closed.get()) return
                     listener.onConnectionState(state)
-                    if (state == PeerConnection.IceConnectionState.FAILED) {
-                        // ICE FAILED is terminal for this transport instance. Do not
-                        // leave the foreground agent advertising a usable remote session.
-                        fail("Jalur WebRTC gagal. Putuskan sesi lalu sambungkan ulang untuk membuat jalur baru.")
+                    when (state) {
+                        PeerConnection.IceConnectionState.CONNECTED,
+                        PeerConnection.IceConnectionState.COMPLETED -> {
+                            connectionEstablished = true
+                            connectionWatchdog?.cancel()
+                            connectionWatchdog = null
+                        }
+                        PeerConnection.IceConnectionState.FAILED -> {
+                            // ICE FAILED is terminal for this transport instance. Do not
+                            // leave the foreground agent advertising a usable remote session.
+                            fail("Jalur WebRTC gagal. Pairing tetap tersimpan; sesi aman akan dicoba ulang.")
+                        }
+                        else -> Unit
                     }
                 }
 
@@ -194,6 +211,21 @@ internal class NativeRemoteConnectionCoordinator(
         )
 
         if (isOfferer) peer?.createReliableDataChannel()
+
+        // ICE can remain in CHECKING forever on restrictive mobile networks.
+        // Bound this transport attempt so the agent can rebuild a fresh session.
+        if (!connectionEstablished) {
+            connectionWatchdog = scope.launch {
+                delay(CONNECTION_ESTABLISHMENT_TIMEOUT_MS)
+                if (!connectionEstablished && !closed.get()) {
+                    fail("Jalur P2P/relay belum terbentuk dalam batas waktu. Pairing tetap tersimpan; mencoba sesi baru.")
+                }
+            }
+            if (connectionEstablished) {
+                connectionWatchdog?.cancel()
+                connectionWatchdog = null
+            }
+        }
     }
 
     private suspend fun createAndSendOffer() {
@@ -306,6 +338,8 @@ internal class NativeRemoteConnectionCoordinator(
                         "ice" -> receiveIceCandidate(payload)
                         else -> error("Jenis signaling tidak dikenal.")
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     if (!closed.get()) fail(error.message ?: "Pesan signaling tidak dapat diproses.")
                 } finally {
@@ -313,7 +347,14 @@ internal class NativeRemoteConnectionCoordinator(
                 }
             }
             if (acknowledged.isNotEmpty()) {
-                runCatching { NativeRemoteSignalingApi.acknowledge(deviceId, acknowledged) }
+                try {
+                    NativeRemoteSignalingApi.acknowledge(deviceId, acknowledged)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Unacknowledged signals are safe to receive again; duplicate IDs
+                    // are filtered locally and acknowledged on the next poll.
+                }
             }
             delay(SIGNAL_POLL_INTERVAL_MS)
         }
@@ -413,6 +454,7 @@ internal class NativeRemoteConnectionCoordinator(
     }
 
     private companion object {
+        const val CONNECTION_ESTABLISHMENT_TIMEOUT_MS = 60_000L
         const val SIGNAL_POLL_INTERVAL_MS = 800L
         const val SIGNAL_RETRY_BASE_DELAY_MS = 1_000L
         const val SIGNAL_RETRY_MAX_DELAY_MS = 8_000L
