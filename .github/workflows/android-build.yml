@@ -90,8 +90,19 @@ jobs:
           api-level: 29
           arch: x86_64
           target: google_apis
+          emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim"
           disable-animations: true
-          script: gradle -p android --no-daemon :app:connectedDebugAndroidTest -PCI_TEST_ABI=x86_64
+          script: |
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$booted" = "1" ]; then
+                break
+              fi
+              sleep 2
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            gradle -p android --no-daemon :app:connectedDebugAndroidTest -PCI_TEST_ABI=x86_64
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
