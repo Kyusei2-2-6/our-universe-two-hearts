@@ -234,6 +234,7 @@ class NativeRemoteAgentService : Service() {
             }
         }
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        ensureNegotiationTime()
         var session = prefs.getString(KEY_TRANSPORT_SESSION_ID, null)?.let { savedId ->
             runCatching { NativeRemotePairingApi.transportStatus(savedId) }.getOrNull()
         }?.takeIf {
@@ -241,11 +242,14 @@ class NativeRemoteAgentService : Service() {
                 it["state"]?.jsonPrimitive?.content in listOf("awaiting_keys", "awaiting_proofs")
         }
 
+        ensureNegotiationTime()
         if (session == null) {
             val started = runCatching { NativeRemotePairingApi.beginTransport(pairId, deviceId) }
+            ensureNegotiationTime()
             session = started.getOrNull()
             if (session == null) {
                 val pending = NativeRemotePairingApi.listTransportPending(deviceId)
+                ensureNegotiationTime()
                 session = pending.firstOrNull { it["pair_id"]?.jsonPrimitive?.content == pairId }
                     ?: throw (started.exceptionOrNull() ?: IllegalStateException("Negosiasi transport belum tersedia."))
             }
@@ -350,7 +354,9 @@ class NativeRemoteAgentService : Service() {
                         val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
+                            ensureNegotiationTime()
                             NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
+                            ensureNegotiationTime()
                         } finally {
                             signature.fill(0)
                             transcript.fill(0)
