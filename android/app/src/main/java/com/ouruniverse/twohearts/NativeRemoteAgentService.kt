@@ -235,8 +235,15 @@ class NativeRemoteAgentService : Service() {
         }
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         ensureNegotiationTime()
-        var session = prefs.getString(KEY_TRANSPORT_SESSION_ID, null)?.let { savedId ->
-            runCatching { NativeRemotePairingApi.transportStatus(savedId) }.getOrNull()
+        val savedSessionId = prefs.getString(KEY_TRANSPORT_SESSION_ID, null)
+        var session = if (savedSessionId == null) null else {
+            try {
+                NativeRemotePairingApi.transportStatus(savedSessionId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }?.takeIf {
             it["pair_id"]?.jsonPrimitive?.content == pairId &&
                 it["state"]?.jsonPrimitive?.content in listOf("awaiting_keys", "awaiting_proofs")
@@ -244,14 +251,21 @@ class NativeRemoteAgentService : Service() {
 
         ensureNegotiationTime()
         if (session == null) {
-            val started = runCatching { NativeRemotePairingApi.beginTransport(pairId, deviceId) }
+            var startError: Exception? = null
+            session = try {
+                NativeRemotePairingApi.beginTransport(pairId, deviceId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                startError = error
+                null
+            }
             ensureNegotiationTime()
-            session = started.getOrNull()
             if (session == null) {
                 val pending = NativeRemotePairingApi.listTransportPending(deviceId)
                 ensureNegotiationTime()
                 session = pending.firstOrNull { it["pair_id"]?.jsonPrimitive?.content == pairId }
-                    ?: throw (started.exceptionOrNull() ?: IllegalStateException("Negosiasi transport belum tersedia."))
+                    ?: throw (startError ?: IllegalStateException("Negosiasi transport belum tersedia."))
             }
         }
 
@@ -291,13 +305,14 @@ class NativeRemoteAgentService : Service() {
             ensureNegotiationTime()
             keyPublishAttempts += 1
             lastKeyPublishAt = SystemClock.elapsedRealtime()
-            runCatching {
+            try {
                 NativeRemotePairingApi.publishTransportEphemeral(
                     sessionId, deviceId, encodedLocalPublicKey
                 )
-            }.onFailure { error ->
-                lastKeyPublishError = error as? Exception
-                    ?: IllegalStateException("Publikasi kunci sesi gagal.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                lastKeyPublishError = error
             }
             ensureNegotiationTime()
         }
