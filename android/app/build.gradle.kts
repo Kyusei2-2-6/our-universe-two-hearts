@@ -60,10 +60,12 @@ android {
     // Keep both 64-bit and 32-bit ARM support for older Android phones.
     splits {
         abi {
-            isEnable = true
+            // Instrumentation tests use one universal APK: split installation
+            // can mis-detect API level on slow TCG-only emulator runners.
+            // Release builds retain the smaller ARM splits and universal APK.
+            isEnable = ciTestAbi == null
             reset()
             include("arm64-v8a", "armeabi-v7a")
-            ciTestAbi?.let { include(it) }
             isUniversalApk = true
         }
     }
