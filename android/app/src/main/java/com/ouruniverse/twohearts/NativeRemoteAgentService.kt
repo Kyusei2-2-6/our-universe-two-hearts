@@ -494,11 +494,15 @@ class NativeRemoteAgentService : Service() {
                 // device relationship. Only clear the saved target after the server
                 // confirms that this exact pair is no longer authorized.
                 disconnectInternal(clearSavedPair = false)
-                val authorization = runCatching {
+                val authorization = try {
                     NativeRemotePairingApi.listActivePairs(deviceId).any { active ->
                         active["id"]?.jsonPrimitive?.content == pairId
                     }
-                }.getOrNull()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
                 if (authorization == false) {
                     getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                         .remove(KEY_DEVICE_ID)
