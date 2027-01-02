@@ -28,6 +28,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -226,6 +227,12 @@ class NativeRemoteAgentService : Service() {
         deviceId: String,
         pairId: String
     ): Pair<JsonObject, java.security.KeyPair> {
+        val negotiationStartedAt = SystemClock.elapsedRealtime()
+        fun ensureNegotiationTime() {
+            check(SystemClock.elapsedRealtime() - negotiationStartedAt < TRANSPORT_NEGOTIATION_TIMEOUT_MS) {
+                "Negosiasi sesi aman melewati batas waktu. Pairing tetap tersimpan; pastikan kedua HP online lalu coba sambungkan lagi."
+            }
+        }
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var session = prefs.getString(KEY_TRANSPORT_SESSION_ID, null)?.let { savedId ->
             runCatching { NativeRemotePairingApi.transportStatus(savedId) }.getOrNull()
@@ -277,6 +284,7 @@ class NativeRemoteAgentService : Service() {
         var lastKeyPublishError: Exception? = null
 
         suspend fun publishOwnEphemeralKey() {
+            ensureNegotiationTime()
             keyPublishAttempts += 1
             lastKeyPublishAt = SystemClock.elapsedRealtime()
             runCatching {
@@ -287,12 +295,15 @@ class NativeRemoteAgentService : Service() {
                 lastKeyPublishError = error as? Exception
                     ?: IllegalStateException("Publikasi kunci sesi gagal.")
             }
+            ensureNegotiationTime()
         }
 
         if (publishedKey == null) publishOwnEphemeralKey()
 
         repeat(150) {
+            ensureNegotiationTime()
             val latestSession = NativeRemotePairingApi.transportStatus(sessionId)
+            ensureNegotiationTime()
             val state = latestSession["state"]?.jsonPrimitive?.content
             when (state) {
                 "expired", "revoked" -> error("Negosiasi sesi aman kedaluwarsa atau dicabut.")
@@ -319,7 +330,9 @@ class NativeRemoteAgentService : Service() {
                         val transcript = NativeRemotePairingApi.transportCanonicalTranscript(latestSession)
                         val signature = NativeRemoteSessionCrypto.signTranscript(transcript)
                         try {
+                            ensureNegotiationTime()
                             NativeRemotePairingApi.proveTransport(sessionId, deviceId, signature)
+                            ensureNegotiationTime()
                         } finally {
                             signature.fill(0)
                             transcript.fill(0)
@@ -345,7 +358,8 @@ class NativeRemoteAgentService : Service() {
                     }
                 }
             }
-            delay(2_000)
+            ensureNegotiationTime()
+            delay(minOf(2_000L, (TRANSPORT_NEGOTIATION_TIMEOUT_MS - (SystemClock.elapsedRealtime() - negotiationStartedAt)).coerceAtLeast(1L)))
         }
         error("HP pasangan belum menyelesaikan verifikasi sesi aman. Coba lagi saat kedua HP online.")
     }
@@ -452,6 +466,8 @@ class NativeRemoteAgentService : Service() {
                 coordinator = next
                 updateNotification("Menghubungkan ke perangkat pasangan…")
                 next.start()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 // A temporary network/ICE/relay failure must not erase the trusted
                 // device relationship. Only clear the saved target after the server
@@ -935,6 +951,7 @@ class NativeRemoteAgentService : Service() {
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
         private const val RECONNECT_MAX_DELAY_MS = 8_000L
         private const val DISCONNECTED_GRACE_PERIOD_MS = 8_000L
+        private const val TRANSPORT_NEGOTIATION_TIMEOUT_MS = 60_000L
         private const val TRANSPORT_KEY_PUBLISH_RETRY_MS = 8_000L
         private const val MAX_TRANSPORT_KEY_PUBLISH_ATTEMPTS = 6
 
