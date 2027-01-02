@@ -39,8 +39,8 @@ internal object NativeRemotePairingApi {
             "${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/$FUNCTION_NAME"
         ).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 20_000
+            connectTimeout = 10_000
+            readTimeout = 10_000
             doOutput = true
             setRequestProperty("Authorization", "Bearer ${accessToken()}")
             setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
